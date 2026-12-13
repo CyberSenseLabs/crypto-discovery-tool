@@ -1,20 +1,11 @@
 /**
- * Static security headers applied to every response (BUILD_SPEC section 11).
+ * Static security headers applied to every response by vercel.ts
+ * (BUILD_SPEC section 11).
  *
- * The Content-Security-Policy here holds only the directives that can be fixed at
- * build time. The script and style directives need a per-request nonce, which
- * Next.js can only apply from proxy.ts, so they are added there in milestone M1.
+ * The Content-Security-Policy is not here: it needs a per-request nonce, so it is
+ * set in proxy.ts, which also adds the fixed directives in `cspDirectives` below.
  */
-export const baselineContentSecurityPolicy = [
-  "base-uri 'self'",
-  "form-action 'self'",
-  "frame-ancestors 'none'",
-  "object-src 'none'",
-  "upgrade-insecure-requests",
-].join("; ");
-
 export const securityHeaders: { key: string; value: string }[] = [
-  { key: "Content-Security-Policy", value: baselineContentSecurityPolicy },
   {
     key: "Strict-Transport-Security",
     value: "max-age=63072000; includeSubDomains; preload",
@@ -27,3 +18,11 @@ export const securityHeaders: { key: string; value: string }[] = [
     value: "camera=(), microphone=(), geolocation=(), browsing-topics=()",
   },
 ];
+
+/** Directives added to the nonce-based policy that Clerk builds in proxy.ts. */
+export const cspDirectives = {
+  "base-uri": ["'self'"],
+  "frame-ancestors": ["'none'"],
+  "object-src": ["'none'"],
+  "font-src": ["'self'"],
+} as const;

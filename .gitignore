@@ -22,3 +22,4 @@ test-results/
 # OS and editor
 .DS_Store
 *.log
+.vercel
