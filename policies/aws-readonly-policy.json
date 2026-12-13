@@ -1,0 +1,36 @@
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Sid": "CryptoDiscoveryReadOnly",
+      "Effect": "Allow",
+      "Action": [
+        "sts:GetCallerIdentity",
+        "ec2:DescribeRegions",
+        "ec2:DescribeVpnConnections",
+        "kms:ListKeys",
+        "kms:ListAliases",
+        "kms:DescribeKey",
+        "acm:ListCertificates",
+        "acm:DescribeCertificate",
+        "acm-pca:ListCertificateAuthorities",
+        "acm-pca:DescribeCertificateAuthority",
+        "elasticloadbalancing:DescribeLoadBalancers",
+        "elasticloadbalancing:DescribeListeners",
+        "elasticloadbalancing:DescribeSSLPolicies",
+        "elasticloadbalancing:DescribeLoadBalancerPolicies",
+        "cloudfront:ListDistributions",
+        "apigateway:GET",
+        "rds:DescribeDBInstances",
+        "rds:DescribeDBClusters",
+        "s3:ListAllMyBuckets",
+        "s3:GetEncryptionConfiguration",
+        "transfer:ListServers",
+        "transfer:DescribeServer",
+        "transfer:DescribeSecurityPolicy",
+        "cloudtrail:LookupEvents"
+      ],
+      "Resource": "*"
+    }
+  ]
+}
