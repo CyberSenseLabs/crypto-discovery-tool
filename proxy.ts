@@ -15,6 +15,9 @@ export default clerkMiddleware(
     return redirectToSignIn({ returnBackUrl: request.url });
   },
   {
+    // Without these, unauthenticated visitors are sent to Clerk's hosted pages.
+    signInUrl: "/sign-in",
+    signUpUrl: "/sign-up",
     // Strict mode: a fresh nonce per request, `strict-dynamic` scripts.
     contentSecurityPolicy: {
       strict: true,
@@ -23,6 +26,7 @@ export default clerkMiddleware(
         "frame-ancestors": [...cspDirectives["frame-ancestors"]],
         "object-src": [...cspDirectives["object-src"]],
         "font-src": [...cspDirectives["font-src"]],
+        "img-src": [...cspDirectives["img-src"]],
       },
     },
   },

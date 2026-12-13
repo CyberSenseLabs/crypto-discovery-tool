@@ -25,4 +25,6 @@ export const cspDirectives = {
   "frame-ancestors": ["'none'"],
   "object-src": ["'none'"],
   "font-src": ["'self'"],
+  // Clerk's components draw small inline SVG images.
+  "img-src": ["data:"],
 } as const;

@@ -61,9 +61,11 @@ describe("proxy", () => {
     expect((await run("/api/session", "user_1")).response).toBeUndefined();
   });
 
-  test("turns on the strict nonce-based Content-Security-Policy", async () => {
+  test("uses our own sign-in pages and a strict nonce-based CSP", async () => {
     const { options } = await run("/", null);
     expect(options).toMatchObject({
+      signInUrl: "/sign-in",
+      signUpUrl: "/sign-up",
       contentSecurityPolicy: {
         strict: true,
         directives: {
