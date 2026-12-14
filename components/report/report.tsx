@@ -323,9 +323,7 @@ export function Report({ scan, marking }: { scan: ScanState; marking: string }) 
                       </span>
                     </td>
                     <td className={TD}>
-                      <span className="inline-block max-w-full overflow-hidden align-top">
-                        <AlgorithmChip name={assetName(finding)} status={assessment.quantumStatus} />
-                      </span>
+                      <AlgorithmChip name={assetName(finding)} status={assessment.quantumStatus} wrap />
                       <br />
                       <span className="text-xs">
                         {STATUS_DISPLAY[assessment.quantumStatus].label}

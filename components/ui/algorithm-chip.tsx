@@ -15,14 +15,17 @@ const TONE_CLASSES: Record<StatusTone, string> = {
 export function AlgorithmChip({
   name,
   status,
+  wrap = false,
 }: {
   name: string;
   status: QuantumStatus;
+  /** Let a long name, such as a security policy, break across lines in a narrow column. */
+  wrap?: boolean;
 }) {
   const display = STATUS_DISPLAY[status];
   return (
     <span
-      className={`inline-flex items-center gap-1.5 rounded-sm border px-2 py-0.5 font-mono text-xs whitespace-nowrap ${TONE_CLASSES[display.tone]}`}
+      className={`inline-flex items-center gap-1.5 rounded-sm border px-2 py-0.5 font-mono text-xs ${wrap ? "break-all" : "whitespace-nowrap"} ${TONE_CLASSES[display.tone]}`}
     >
       <span aria-hidden="true" className="text-[0.7em] text-(--glyph)">
         {display.glyph}

@@ -78,7 +78,8 @@ executive summary, why this matters, readiness at a glance, priority actions,
 findings by service, coverage and limits, method, and an appendix inventory. Print it
 from the browser, or save it as a PDF. Page numbers and the optional classification
 marking are drawn in the page margins, which needs a Chromium-based browser
-(Chrome or Edge 131 or later).
+(Chrome or Edge 131 or later). The example report was printed to A4 with
+Playwright's Chromium to check the layout.
 
 The statements about ASD policy in "Why this matters" were read from the ISM
 Guidelines for cryptography on 14 December 2026 (`lib/report.ts`). Re-read the
