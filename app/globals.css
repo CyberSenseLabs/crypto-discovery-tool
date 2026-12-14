@@ -93,3 +93,104 @@ body {
     0 0,
     22px 38px;
 }
+
+/*
+ * Light theme for the printable report (BUILD_SPEC section 9.1). The same tokens,
+ * re-stepped for a white page. Status colours were checked with the palette
+ * validator against a white surface and still always carry a glyph and a label.
+ */
+.report {
+  color-scheme: light;
+
+  --ink: #ffffff;
+  --surface: #f4f6f9;
+  --raised: #e9edf3;
+  --line: #c9d1dc;
+  --foreground: #111a28;
+  --muted: #4b5a70;
+
+  --accent: #0a6f74;
+  --accent-foreground: #ffffff;
+
+  --status-vulnerable: #c4265f;
+  --status-hybrid: #b08600;
+  --status-pq: #1c8748;
+  --status-neutral: #5b6b82;
+
+  background: var(--ink);
+  color: var(--foreground);
+}
+
+/* On screen the report is a sheet of paper on the dark console. */
+@media screen {
+  .report {
+    max-width: 210mm;
+    padding: 18mm 16mm;
+    box-shadow: 0 0 0 1px var(--line);
+  }
+  .report-section + .report-section {
+    margin-top: 3.5rem;
+  }
+}
+
+.report table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+@page {
+  size: A4;
+  margin: 18mm 16mm 20mm;
+
+  @bottom-right {
+    content: "Page " counter(page) " of " counter(pages);
+    font: 8pt "Archivo Variable", system-ui, sans-serif;
+    color: #4b5a70;
+  }
+  @bottom-left {
+    content: "Lattice post-quantum readiness report";
+    font: 8pt "Archivo Variable", system-ui, sans-serif;
+    color: #4b5a70;
+  }
+}
+
+@media print {
+  :root {
+    color-scheme: light;
+  }
+  body {
+    background: #ffffff;
+  }
+  .lattice-texture {
+    background-image: none;
+  }
+  .report {
+    font-size: 10pt;
+    /* Keep status colours and bar fills when printing. */
+    print-color-adjust: exact;
+    -webkit-print-color-adjust: exact;
+  }
+  .report-section {
+    break-before: page;
+  }
+  .report-section:first-child {
+    break-before: auto;
+  }
+  /* Tables repeat their header on each page and never split inside a row. */
+  .report thead {
+    display: table-header-group;
+  }
+  .report tr,
+  .report li,
+  .report figure,
+  .report .keep-together {
+    break-inside: avoid;
+  }
+  .report h2,
+  .report h3 {
+    break-after: avoid;
+  }
+  .report a {
+    color: inherit;
+  }
+}

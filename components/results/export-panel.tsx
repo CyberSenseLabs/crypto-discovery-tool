@@ -1,7 +1,7 @@
 "use client";
 
 import { useRef, useState } from "react";
-import { Button } from "@/components/ui/button";
+import { Button, ButtonLink } from "@/components/ui/button";
 import { buildCbom, exportFileName, type Cbom } from "@/lib/cbom/build";
 import type { ScanState } from "@/lib/scan/state";
 
@@ -103,6 +103,9 @@ export function ExportPanel({ scan }: { scan: ScanState }) {
             {busy === kind ? "Building the file" : KINDS[kind].button}
           </Button>
         ))}
+        <ButtonLink href="/report" variant="quiet">
+          Open the printable report
+        </ButtonLink>
       </div>
 
       <div aria-live="polite" className="flex flex-col gap-4">

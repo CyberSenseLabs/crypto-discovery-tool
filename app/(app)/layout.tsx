@@ -7,6 +7,7 @@ const NAV = [
   { href: "/connect", label: "Connect AWS" },
   { href: "/scan", label: "Scan" },
   { href: "/results", label: "Results" },
+  { href: "/report", label: "Report" },
 ] as const;
 
 export default async function AppLayout({ children }: LayoutProps<"/">) {
@@ -16,7 +17,7 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
 
   return (
     <div className="lattice-texture flex flex-1 flex-col">
-      <header className="flex items-center justify-between border-b border-line bg-surface px-6 py-3 md:px-10">
+      <header className="flex items-center justify-between border-b border-line bg-surface px-6 py-3 md:px-10 print:hidden">
         <div className="flex items-center gap-10">
           <Wordmark href="/connect" />
           <nav aria-label="Main">
@@ -33,7 +34,7 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
         </div>
         <UserButton />
       </header>
-      <main className="flex flex-1 flex-col px-6 py-10 md:px-10">{children}</main>
+      <main className="flex flex-1 flex-col px-6 py-10 md:px-10 print:p-0">{children}</main>
     </div>
   );
 }

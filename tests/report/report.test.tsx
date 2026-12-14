@@ -1,0 +1,261 @@
+import { readFileSync } from "node:fs";
+import { beforeAll, describe, expect, test, vi } from "vitest";
+import { fireEvent, render, screen, within } from "@testing-library/react";
+import { Report } from "@/components/report/report";
+import { ReportView } from "@/components/report/report-view";
+import {
+  ISM_SOURCE,
+  cleanMarking,
+  findingsNeedingWork,
+  formatReportDate,
+  reportSummary,
+  summarySentences,
+} from "@/lib/report";
+import { dispatchScan } from "@/lib/scan/store";
+import { initialScanState, type ScanState } from "@/lib/scan/state";
+import { TOOL_VERSION } from "@/lib/version";
+import { fixtureScanState } from "../helpers/fixture-scan";
+
+let scan: ScanState;
+beforeAll(async () => {
+  scan = await fixtureScanState();
+});
+
+describe("report helpers", () => {
+  test("summary counts come from the scan", () => {
+    const summary = reportSummary(scan);
+    expect(summary.assets).toBe(scan.findings.length);
+    expect(summary.readiness).toMatchObject({ percent: 33, ready: 4, total: 12 });
+    expect(summary.quantumVulnerable).toBe(
+      scan.findings.filter((f) => f.assessment.quantumStatus === "vulnerable").length,
+    );
+    expect(summary.brokenToday).toBeGreaterThan(0);
+    expect(Object.values(summary.byPriority).reduce((a, b) => a + b)).toBe(scan.findings.length);
+    expect(summary).toMatchObject({ servicesNotRead: 1, resourcesNotRead: 1 });
+  });
+
+  test("summary sentences state readiness, priorities and incomplete coverage", () => {
+    const sentences = summarySentences(reportSummary(scan));
+    expect(sentences[0]).toBe("4 of 12 in-transit endpoints (33%) offer post-quantum key exchange.");
+    expect(sentences.join(" ")).toMatch(/priority 1 \(fix first\)/);
+    expect(sentences.at(-1)).toMatch(/^Coverage is incomplete: 1 service and 1 individual resource/);
+  });
+
+  test("an empty scan gets honest sentences", () => {
+    const sentences = summarySentences(reportSummary({ ...initialScanState, phase: "done" }));
+    expect(sentences).toEqual([
+      "The scan found no in-transit endpoints, so there is no readiness figure.",
+      "The scan recorded 0 cryptographic assets, of which 0 rely on algorithms a future quantum computer could break.",
+      "Nothing in this scan needs work at priority 1 to 3.",
+    ]);
+  });
+
+  test("findings needing work leave out priority 4 and keep scan order", () => {
+    const groups = findingsNeedingWork(scan.findings);
+    const all = groups.flatMap((g) => g.findings);
+    expect(all).toHaveLength(scan.findings.filter((f) => f.assessment.priority < 4).length);
+    expect(all.every((f) => f.assessment.priority < 4)).toBe(true);
+    expect(groups.map((g) => g.service)).not.toContain("s3");
+    for (const group of groups) {
+      const priorities = group.findings.map((f) => f.assessment.priority);
+      expect(priorities).toEqual([...priorities].sort());
+    }
+  });
+
+  test("a marking is reduced to plain characters", () => {
+    expect(cleanMarking("  OFFICIAL:  Sensitive ")).toBe("OFFICIAL: Sensitive");
+    expect(cleanMarking(`PROTECTED"; } body { display: none } /* \\ */ <script>`)).toBe(
+      "PROTECTED body display: none / / script",
+    );
+    expect(cleanMarking("x".repeat(200))).toHaveLength(80);
+    expect(cleanMarking("\n\t")).toBe("");
+  });
+
+  test("dates", () => {
+    expect(formatReportDate(null)).toBe("Date not recorded");
+    expect(formatReportDate("2026-12-14T12:00:00Z")).toMatch(/1[45] December 2026/);
+  });
+});
+
+describe("report from the example scan", () => {
+  test("has the sections in the order the spec sets", () => {
+    render(<Report scan={scan} marking="" />);
+    expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("Post-quantum readiness report");
+    expect(screen.getAllByRole("heading", { level: 2 }).map((h) => h.textContent)).toEqual([
+      "Executive summary",
+      "Why this matters",
+      "Readiness at a glance",
+      "Priority actions",
+      "Findings by service",
+      "Coverage and limits",
+      "Method",
+      "Appendix: inventory",
+    ]);
+  });
+
+  test("the cover shows account, date, tool version and data source", () => {
+    render(<Report scan={scan} marking="" />);
+    const cover = screen.getByRole("region", { name: "Post-quantum readiness report" });
+    expect(within(cover).getByText("123456789012")).toBeDefined();
+    expect(within(cover).getByText(formatReportDate(scan.startedAt))).toBeDefined();
+    expect(within(cover).getByText(new RegExp(`${TOOL_VERSION}$`))).toBeDefined();
+    expect(within(cover).getByText("No marking set")).toBeDefined();
+    expect(within(cover).getByText("Demonstration data, not a real account")).toBeDefined();
+  });
+
+  test("the marking is on the cover and in the page margins", () => {
+    const { container } = render(<Report scan={scan} marking="OFFICIAL: Sensitive" />);
+    expect(screen.getAllByText("OFFICIAL: Sensitive").length).toBeGreaterThanOrEqual(2);
+    const style = container.querySelector("style")!.textContent!;
+    expect(style).toContain('@top-center { content: "OFFICIAL: Sensitive"');
+    expect(style).toContain('@bottom-center { content: "OFFICIAL: Sensitive"');
+  });
+
+  test("no marking means no margin rule", () => {
+    const { container } = render(<Report scan={scan} marking="" />);
+    expect(container.querySelector("style")).toBeNull();
+  });
+
+  test("explains the 2030 deadline with a link whose address is also printed", () => {
+    render(<Report scan={scan} marking="" />);
+    const why = screen.getByRole("region", { name: "Why this matters" });
+    expect(why.textContent).toMatch(/will not be approved\s+beyond 2030/);
+    const link = within(why).getByRole("link", { name: ISM_SOURCE.title });
+    expect(link.getAttribute("href")).toBe(ISM_SOURCE.url);
+    expect(within(why).getByText(`(${ISM_SOURCE.url})`)).toBeDefined();
+    expect(why.textContent).toContain(ISM_SOURCE.readOn);
+  });
+
+  test("shows readiness with its definition and the per-service split", () => {
+    render(<Report scan={scan} marking="" />);
+    const section = screen.getByRole("region", { name: "Readiness at a glance" });
+    expect(
+      within(section).getByRole("img", { name: /^33% ready: 4 of 12 in-transit endpoints/ }),
+    ).toBeDefined();
+    expect(section.textContent).toMatch(/rounded down, so 100% means\s+every endpoint/);
+    const cloudfront = within(section).getByText("CloudFront").closest("tr")!;
+    expect(within(cloudfront).getAllByRole("cell").map((c) => c.textContent)).toEqual(["CloudFront", "2", "2"]);
+    expect(within(section).getByText("X25519MLKEM768")).toBeDefined();
+  });
+
+  test("lists every priority action, not only the first five", () => {
+    render(<Report scan={scan} marking="" />);
+    const section = screen.getByRole("region", { name: "Priority actions" });
+    const rows = within(section).getAllByRole("row").length - 1;
+    const distinct = new Set(
+      scan.findings
+        .filter((f) => f.assessment.priority < 4)
+        .map((f) => `${f.assessment.priority}|${f.assessment.recommendedAction}`),
+    );
+    expect(rows).toBe(distinct.size);
+    expect(rows).toBeGreaterThan(5);
+  });
+
+  test("findings by service shows each asset needing work with the reason", () => {
+    render(<Report scan={scan} marking="" />);
+    const section = screen.getByRole("region", { name: "Findings by service" });
+    const needingWork = scan.findings.filter((f) => f.assessment.priority < 4);
+    const rows = within(section).getAllByRole("row").filter((r) => within(r).queryAllByRole("cell").length > 0);
+    expect(rows).toHaveLength(needingWork.length);
+    const classic = within(section).getByText("legacy-classic:443").closest("tr")!;
+    expect(classic.textContent).toContain("Broken or deprecated today");
+    expect(classic.textContent).toContain("internet-facing");
+    expect(classic.textContent).toContain("Migrate to an Application or Network Load Balancer");
+  });
+
+  test("coverage lists what was not read and what the scan cannot see", () => {
+    render(<Report scan={scan} marking="" />);
+    const section = screen.getByRole("region", { name: "Coverage and limits" });
+    expect(section.textContent).toMatch(/Transfer Family in us-east-1: access denied/);
+    expect(section.textContent).toContain("1 individual resource could not be read.");
+    expect(section.textContent).toContain("It never reads key material, secrets or stored data.");
+  });
+
+  test("method prints the rules version and that the ISM check has not been done", () => {
+    render(<Report scan={scan} marking="" />);
+    const section = screen.getByRole("region", { name: "Method" });
+    expect(section.textContent).toContain("Rules version 0.1.0.");
+    expect(section.textContent).toMatch(/have not yet been checked against the ASD/);
+    expect(section.textContent).toContain("ap-southeast-2, us-east-1");
+  });
+
+  test("method prints the ISM version once the rules are verified", () => {
+    const verified = {
+      ...scan,
+      rules: { ...scan.rules!, ismVersion: "ISM December 2026", ismCheckedOn: "2026-12-20" },
+    };
+    render(<Report scan={verified} marking="" />);
+    const section = screen.getByRole("region", { name: "Method" });
+    expect(section.textContent).toContain(
+      "Rules version 0.1.0, checked against ISM December 2026 on 2026-12-20.",
+    );
+    expect(section.textContent).not.toMatch(/provisional/);
+  });
+
+  test("the appendix lists every asset with its ARN", () => {
+    render(<Report scan={scan} marking="" />);
+    const section = screen.getByRole("region", { name: "Appendix: inventory" });
+    expect(within(section).getAllByRole("row")).toHaveLength(scan.findings.length + 1);
+    for (const { finding } of scan.findings) {
+      expect(within(section).getAllByText(finding.resourceArn).length).toBeGreaterThan(0);
+    }
+  });
+
+  test("never shows secret material", () => {
+    const { container } = render(<Report scan={scan} marking="" />);
+    expect(container.textContent).not.toContain("fixture-psk-must-never-appear");
+  });
+
+  test("a stopped scan is marked partial and an empty scan still renders", () => {
+    render(<Report scan={{ ...scan, phase: "stopped" }} marking="" />);
+    expect(screen.getByText("Stopped early, so this report is partial")).toBeDefined();
+    render(<Report scan={{ ...initialScanState, phase: "done" }} marking="" />);
+    expect(screen.getByText("No asset in this scan needs work.")).toBeDefined();
+  });
+});
+
+describe("report view", () => {
+  test("without results it points to the scan screen", () => {
+    dispatchScan({ type: "reset" });
+    render(<ReportView />);
+    expect(screen.getByText(/There are no results in this tab/)).toBeDefined();
+    expect(screen.getByRole("link", { name: "Set up a scan" }).getAttribute("href")).toBe("/scan");
+  });
+
+  test("prints, takes a marking and names the PDF after the account", () => {
+    dispatchScan({ type: "reset" });
+    dispatchScan({ type: "begin", accountId: "123456789012", mode: "mock", regions: ["global"], startedAt: "2026-12-14T01:00:00.000Z" });
+    dispatchScan({ type: "finish", stopped: false });
+    const print = vi.spyOn(window, "print").mockImplementation(() => {});
+
+    const { unmount } = render(<ReportView />);
+    expect(document.title).toBe("123456789012_pqc-readiness_20261214");
+
+    fireEvent.change(screen.getByLabelText("Classification marking"), {
+      target: { value: 'OFFICIAL"; }' },
+    });
+    expect(screen.getAllByText("OFFICIAL").length).toBeGreaterThanOrEqual(2);
+
+    fireEvent.click(screen.getByRole("button", { name: "Print or save as PDF" }));
+    expect(print).toHaveBeenCalledOnce();
+
+    unmount();
+    expect(document.title).not.toContain("pqc-readiness");
+    dispatchScan({ type: "reset" });
+  });
+});
+
+describe("print stylesheet", () => {
+  const css = readFileSync("app/globals.css", "utf8");
+
+  test("is A4 with page numbers, and rows never split", () => {
+    expect(css).toMatch(/@page\s*{\s*size: A4;/);
+    expect(css).toContain('content: "Page " counter(page) " of " counter(pages);');
+    expect(css).toMatch(/\.report tr,[^}]*break-inside: avoid;/);
+    expect(css).toMatch(/\.report thead\s*{\s*display: table-header-group;/);
+  });
+
+  test("the report has its own light theme", () => {
+    expect(css).toMatch(/\.report\s*{\s*color-scheme: light;/);
+  });
+});

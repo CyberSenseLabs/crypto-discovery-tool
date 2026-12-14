@@ -4,7 +4,7 @@ A web application that reads cryptographic settings from an AWS account through 
 read-only cross-account role and produces a post-quantum readiness dashboard, a
 printable report, and a CycloneDX cryptographic bill of materials (JSON and Excel).
 
-Status: milestones M0 to M6 (sign-in, design system, AWS connection, scanning, rules, dashboard and exports). The printable report is not built yet. See `BUILD_SPEC.md` for the build specification and
+Status: milestones M0 to M7 (sign-in, design system, AWS connection, scanning, rules, dashboard, exports and the printable report). Not yet deployed. See `BUILD_SPEC.md` for the build specification and
 `CLAUDE.md` for the rules Claude Code follows in this repository.
 
 ## How access works
@@ -70,6 +70,19 @@ uploaded and the server never sees them.
 
 Files are named `<account>_cbom_<YYYYMMDD>_v<version>` with `.cdx.json` or `.xlsx`,
 where the version is the tool version in `lib/version.ts`.
+
+## Printable report
+
+`/report` renders the scan held in the tab as a light-themed A4 report: cover,
+executive summary, why this matters, readiness at a glance, priority actions,
+findings by service, coverage and limits, method, and an appendix inventory. Print it
+from the browser, or save it as a PDF. Page numbers and the optional classification
+marking are drawn in the page margins, which needs a Chromium-based browser
+(Chrome or Edge 131 or later).
+
+The statements about ASD policy in "Why this matters" were read from the ISM
+Guidelines for cryptography on 14 December 2026 (`lib/report.ts`). Re-read the
+manual when it changes.
 
 ## Development
 
