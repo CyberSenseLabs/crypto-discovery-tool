@@ -1,0 +1,78 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: >-
+  Identity for the cryptographic discovery tool in its own AWS account. Creates
+  the IAM OIDC provider for Vercel and one role that production deployments of
+  the Vercel project can assume. The role can do one thing: assume roles named
+  CryptoDiscoveryReadOnly in other accounts.
+
+Parameters:
+  VercelTeamSlug:
+    Type: String
+    Description: The Vercel team slug that owns the project (team issuer mode).
+  VercelProjectName:
+    Type: String
+    Default: crypto-discovery-tool
+  CreateOidcProvider:
+    Type: String
+    Default: "true"
+    AllowedValues: ["true", "false"]
+    Description: Set to false if this account already has the Vercel OIDC provider for the team.
+
+Conditions:
+  ShouldCreateProvider:
+    Fn::Equals:
+      - Ref: CreateOidcProvider
+      - "true"
+
+Resources:
+  VercelOidcProvider:
+    Type: AWS::IAM::OIDCProvider
+    Condition: ShouldCreateProvider
+    Properties:
+      Url:
+        Fn::Sub: https://oidc.vercel.com/${VercelTeamSlug}
+      ClientIdList:
+        - Fn::Sub: https://vercel.com/${VercelTeamSlug}
+
+  ToolRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: CryptoDiscoveryTool
+      Description: Assumed by the Vercel project in production through OIDC.
+      MaxSessionDuration: 3600
+      AssumeRolePolicyDocument:
+        Fn::Sub: |
+          {
+            "Version": "2012-10-17",
+            "Statement": [
+              {
+                "Effect": "Allow",
+                "Principal": {
+                  "Federated": "arn:aws:iam::${AWS::AccountId}:oidc-provider/oidc.vercel.com/${VercelTeamSlug}"
+                },
+                "Action": "sts:AssumeRoleWithWebIdentity",
+                "Condition": {
+                  "StringEquals": {
+                    "oidc.vercel.com/${VercelTeamSlug}:aud": "https://vercel.com/${VercelTeamSlug}",
+                    "oidc.vercel.com/${VercelTeamSlug}:sub": "owner:${VercelTeamSlug}:project:${VercelProjectName}:environment:production"
+                  }
+                }
+              }
+            ]
+          }
+      Policies:
+        - PolicyName: AssumeCustomerReadOnlyRoles
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action: sts:AssumeRole
+                Resource: arn:aws:iam::*:role/CryptoDiscoveryReadOnly
+
+Outputs:
+  ToolRoleArn:
+    Description: Set this as the AWS_ROLE_ARN environment variable on the Vercel project (production only).
+    Value:
+      Fn::GetAtt:
+        - ToolRole
+        - Arn

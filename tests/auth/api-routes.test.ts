@@ -1,7 +1,10 @@
 import { beforeEach, describe, expect, test, vi } from "vitest";
 
 const auth = vi.fn();
-vi.mock("@clerk/nextjs/server", () => ({ auth: () => auth() }));
+vi.mock("@clerk/nextjs/server", () => ({
+  auth: () => auth(),
+  clerkClient: vi.fn(),
+}));
 
 const METHODS = ["GET", "POST", "PUT", "PATCH", "DELETE"] as const;
 type RouteModule = Partial<

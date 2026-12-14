@@ -4,7 +4,7 @@ A web application that reads cryptographic settings from an AWS account through 
 read-only cross-account role and produces a post-quantum readiness dashboard, a
 printable report, and a CycloneDX cryptographic bill of materials (JSON and Excel).
 
-Status: milestone M0 (scaffold) only; no application features yet. See `BUILD_SPEC.md` for the build specification and
+Status: milestones M0 to M3 (sign-in, design system, AWS connection). Scanning is not built yet. See `BUILD_SPEC.md` for the build specification and
 `CLAUDE.md` for the rules Claude Code follows in this repository.
 
 ## How access works
@@ -15,6 +15,19 @@ Status: milestone M0 (scaffold) only; no application features yet. See `BUILD_SP
   `policies/aws-trust-policy.template.json`.
 - The application assumes that role with the user's external ID. No AWS keys are
   entered into the site, and scan results are not stored on the server.
+
+## Setting up the tool's own AWS identity
+
+1. In the tool's AWS account, create a stack from `policies/tool-account.yaml`
+   with the Vercel team slug and project name. It creates the Vercel OIDC provider
+   and a role named `CryptoDiscoveryTool`, trusted by production deployments only.
+2. Set the stack's `ToolRoleArn` output as `AWS_ROLE_ARN` on the Vercel project,
+   for the production environment only.
+3. Optional: host `policies/cloudformation-role.yaml` in an S3 bucket and set its
+   HTTPS URL as `CFN_TEMPLATE_URL` to enable the one-click CloudFormation link.
+
+Preview and local builds never call AWS; they answer with the example account
+`123456789012`.
 
 ## Development
 

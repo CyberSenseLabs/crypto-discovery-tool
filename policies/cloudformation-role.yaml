@@ -1,0 +1,79 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: >-
+  Read-only role for the cryptographic discovery tool. Creates one IAM role named
+  CryptoDiscoveryReadOnly that the tool can assume only with your external ID.
+  Delete this stack to remove the tool's access.
+
+Parameters:
+  ExternalId:
+    Type: String
+    Description: The external ID shown on the Connect AWS page. It is unique to you.
+    MinLength: 32
+    MaxLength: 128
+    AllowedPattern: "[0-9a-f]+"
+  ToolRoleArn:
+    Type: String
+    Description: The ARN of the tool's own role, shown on the Connect AWS page.
+    AllowedPattern: "arn:aws:iam::[0-9]{12}:role/[A-Za-z0-9+=,.@_-]+"
+
+Resources:
+  CryptoDiscoveryReadOnlyRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: CryptoDiscoveryReadOnly
+      Description: Read-only access to cryptographic settings for the discovery tool.
+      MaxSessionDuration: 3600
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Sid: AllowCryptoDiscoveryToolToAssume
+            Effect: Allow
+            Principal:
+              AWS:
+                Ref: ToolRoleArn
+            Action: sts:AssumeRole
+            Condition:
+              StringEquals:
+                sts:ExternalId:
+                  Ref: ExternalId
+      Policies:
+        - PolicyName: CryptoDiscoveryReadOnly
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Sid: CryptoDiscoveryReadOnly
+                Effect: Allow
+                Action:
+                  - sts:GetCallerIdentity
+                  - ec2:DescribeRegions
+                  - ec2:DescribeVpnConnections
+                  - kms:ListKeys
+                  - kms:ListAliases
+                  - kms:DescribeKey
+                  - acm:ListCertificates
+                  - acm:DescribeCertificate
+                  - acm-pca:ListCertificateAuthorities
+                  - acm-pca:DescribeCertificateAuthority
+                  - elasticloadbalancing:DescribeLoadBalancers
+                  - elasticloadbalancing:DescribeListeners
+                  - elasticloadbalancing:DescribeSSLPolicies
+                  - elasticloadbalancing:DescribeLoadBalancerPolicies
+                  - cloudfront:ListDistributions
+                  - apigateway:GET
+                  - rds:DescribeDBInstances
+                  - rds:DescribeDBClusters
+                  - s3:ListAllMyBuckets
+                  - s3:GetEncryptionConfiguration
+                  - transfer:ListServers
+                  - transfer:DescribeServer
+                  - transfer:DescribeSecurityPolicy
+                  - cloudtrail:LookupEvents
+                Resource: "*"
+
+Outputs:
+  RoleArn:
+    Description: Paste this role ARN into the Connect AWS page.
+    Value:
+      Fn::GetAtt:
+        - CryptoDiscoveryReadOnlyRole
+        - Arn
