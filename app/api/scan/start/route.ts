@@ -3,6 +3,7 @@ import { getConnection, registerScan } from "@/lib/aws/connection-store";
 import { parseCustomerRoleArn } from "@/lib/aws/role-arn";
 import { requireUser } from "@/lib/auth/require-user";
 import { logEvent } from "@/lib/log";
+import { defaultRules } from "@/lib/rules/load";
 import { SCAN_PERMIT_MINUTES, issueScanPermit } from "@/lib/scan/token";
 
 const NO_STORE = { "Cache-Control": "no-store" };
@@ -32,6 +33,8 @@ export async function POST() {
       permit: issueScanPermit(user.userId, accountId),
       accountId,
       expiresInMinutes: SCAN_PERMIT_MINUTES,
+      // Which rules file the findings will be assessed against, for the report.
+      rules: defaultRules().meta,
     },
     { headers: NO_STORE },
   );

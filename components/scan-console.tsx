@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { GAP_REASONS, ScanGrid } from "@/components/scan-grid";
+import { ButtonLink } from "@/components/ui/button";
 import { ScanStartError, runScan } from "@/lib/scan/client";
 import { GLOBAL_REGION, SCAN_SERVICES } from "@/lib/scan/services";
 import { scanGaps, skippedResources } from "@/lib/scan/state";
@@ -341,10 +342,11 @@ export function ScanConsole() {
             </section>
           )}
 
-          <p className="text-sm text-muted">
-            Readiness scoring, the dashboard and exports are built in the next
-            milestones.
-          </p>
+          {scan.findings.length > 0 && (
+            <ButtonLink href="/results" className="w-fit">
+              View results
+            </ButtonLink>
+          )}
         </div>
       )}
     </div>

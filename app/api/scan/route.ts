@@ -5,6 +5,7 @@ import { REGION_NAME } from "@/lib/aws/regions";
 import { requireUser } from "@/lib/auth/require-user";
 import { logEvent } from "@/lib/log";
 import type { ScanEvent } from "@/lib/scan/events";
+import { defaultRules } from "@/lib/rules/load";
 import { runRegionScan } from "@/lib/scan/run";
 import { GLOBAL_REGION } from "@/lib/scan/services";
 import { NotConnectedError, openScanSession } from "@/lib/scan/session";
@@ -80,6 +81,7 @@ export async function POST(request: Request) {
           region,
           cloudTrailDays,
           clients: session.clients,
+          rules: defaultRules(),
           emit,
         });
         logEvent({

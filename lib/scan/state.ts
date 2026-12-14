@@ -1,4 +1,5 @@
-import type { Finding } from "@/lib/models";
+import type { Assessment, Finding } from "@/lib/models";
+import type { RulesMeta } from "@/lib/rules/engine";
 import type { CloudTrailRow, GapReason, ScanEvent } from "@/lib/scan/events";
 import { servicesFor, type ServiceId } from "@/lib/scan/services";
 
@@ -10,6 +11,12 @@ export type Cell =
   | { status: "done"; count: number; skipped: number }
   | { status: "gap"; reason: GapReason };
 
+/** A finding with the assessment the rules engine gave it. */
+export interface AssessedFinding {
+  finding: Finding;
+  assessment: Assessment;
+}
+
 export type ScanPhase = "idle" | "running" | "done" | "stopped";
 
 export interface ScanState {
@@ -19,7 +26,10 @@ export interface ScanState {
   /** Regions in this scan, including the "global" pseudo-region. */
   regions: string[];
   cells: Record<string, Cell>;
-  findings: Finding[];
+  findings: AssessedFinding[];
+  /** The rules file the findings were assessed against. */
+  rules: RulesMeta | null;
+  startedAt: string | null;
   cloudTrail: {
     rows: CloudTrailRow[];
     eventsRead: number;
@@ -30,7 +40,14 @@ export interface ScanState {
 }
 
 export type ScanAction =
-  | { type: "begin"; accountId: string; mode: "live" | "mock"; regions: string[] }
+  | {
+      type: "begin";
+      accountId: string;
+      mode: "live" | "mock";
+      regions: string[];
+      rules?: RulesMeta | null;
+      startedAt?: string;
+    }
   | { type: "event"; event: ScanEvent }
   /** The request for a region failed or its stream ended early. */
   | { type: "regionFailed"; region: string; reason: GapReason }
@@ -46,6 +63,8 @@ export const initialScanState: ScanState = {
   regions: [],
   cells: {},
   findings: [],
+  rules: null,
+  startedAt: null,
   cloudTrail: { rows: [], eventsRead: 0, eventsWithTls: 0, truncatedRegions: [] },
   regionsFinished: [],
 };
@@ -86,6 +105,8 @@ export function scanReducer(state: ScanState, action: ScanAction): ScanState {
         accountId: action.accountId,
         mode: action.mode,
         regions: action.regions,
+        rules: action.rules ?? null,
+        startedAt: action.startedAt ?? null,
         cells,
       };
     }
@@ -105,7 +126,13 @@ export function scanReducer(state: ScanState, action: ScanAction): ScanState {
       const event = action.event;
       switch (event.type) {
         case "finding":
-          return { ...state, findings: [...state.findings, event.finding] };
+          return {
+            ...state,
+            findings: [
+              ...state.findings,
+              { finding: event.finding, assessment: event.assessment },
+            ],
+          };
         case "service": {
           const cell: Cell =
             event.status === "started"

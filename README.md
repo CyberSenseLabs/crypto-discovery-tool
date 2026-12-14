@@ -4,7 +4,7 @@ A web application that reads cryptographic settings from an AWS account through 
 read-only cross-account role and produces a post-quantum readiness dashboard, a
 printable report, and a CycloneDX cryptographic bill of materials (JSON and Excel).
 
-Status: milestones M0 to M4 (sign-in, design system, AWS connection, scanning). Readiness scoring, the dashboard and exports are not built yet. See `BUILD_SPEC.md` for the build specification and
+Status: milestones M0 to M5 (sign-in, design system, AWS connection, scanning, rules and dashboard). Exports and the printable report are not built yet. See `BUILD_SPEC.md` for the build specification and
 `CLAUDE.md` for the rules Claude Code follows in this repository.
 
 ## How access works
@@ -37,6 +37,21 @@ only. Outside production the scan uses built-in example data for the fake accoun
 `123456789012` and makes no AWS calls.
 
 Each user may start 20 scans per UTC day. Set `SCAN_DAILY_CAP` to change the limit.
+
+## Rules and readiness
+
+Every finding is assessed on the server against `lib/rules/default.yaml` before it is
+streamed. The file has two lists, each first-match-wins: `quantum` sets the quantum
+status and base priority, and `classical` flags settings that are weak or broken
+today and can only raise the priority.
+
+**The rules have not been checked against the ASD ISM.** `meta.ismVersion` and
+`meta.ismCheckedOn` are empty until the repository owner does that check, and the
+dashboard says so.
+
+The readiness headline is defined once in `lib/readiness.ts`: the percentage of
+in-transit endpoints (load balancer listeners, CloudFront distributions, API Gateway
+domains, VPN tunnels, Transfer Family servers) that offer post-quantum key exchange.
 
 ## Development
 

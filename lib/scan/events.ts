@@ -1,4 +1,4 @@
-import type { Finding } from "@/lib/models";
+import type { Assessment, Finding } from "@/lib/models";
 import type { ServiceId } from "@/lib/scan/services";
 
 /** Why a service could not be read. The scan carries on regardless (BUILD_SPEC 7.3). */
@@ -36,7 +36,7 @@ export type ScanEvent =
       status: "gap";
       reason: GapReason;
     }
-  | { type: "finding"; finding: Finding }
+  | { type: "finding"; finding: Finding; assessment: Assessment }
   | {
       type: "cloudtrail";
       region: string;

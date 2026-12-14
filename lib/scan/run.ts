@@ -3,6 +3,7 @@ import type { ClientProvider } from "@/lib/aws/clients";
 import { COLLECTORS } from "@/lib/aws/collectors";
 import { mapLimit, type CollectorContext } from "@/lib/aws/collectors/shared";
 import { errorClass, gapReason } from "@/lib/aws/errors";
+import { assess, type Rules } from "@/lib/rules/engine";
 import type { ScanEvent } from "@/lib/scan/events";
 import { servicesFor, type ServiceId } from "@/lib/scan/services";
 
@@ -11,6 +12,8 @@ export interface RegionScanInput {
   region: string;
   cloudTrailDays: number;
   clients: ClientProvider;
+  /** Every finding is assessed against these before it is streamed. */
+  rules: Rules;
   emit: (event: ScanEvent) => void;
   now?: Date;
 }
@@ -55,7 +58,9 @@ export async function runRegionScan(input: RegionScanInput): Promise<RegionScanS
         return;
       }
       const result = await COLLECTORS[service].run(ctx);
-      for (const finding of result.findings) emit({ type: "finding", finding });
+      for (const finding of result.findings) {
+        emit({ type: "finding", finding, assessment: assess(finding, input.rules) });
+      }
       summary.findingCount += result.findings.length;
       emit({
         type: "service",

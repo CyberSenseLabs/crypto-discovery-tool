@@ -6,6 +6,7 @@ import { Wordmark } from "@/components/site-header";
 const NAV = [
   { href: "/connect", label: "Connect AWS" },
   { href: "/scan", label: "Scan" },
+  { href: "/results", label: "Results" },
 ] as const;
 
 export default async function AppLayout({ children }: LayoutProps<"/">) {

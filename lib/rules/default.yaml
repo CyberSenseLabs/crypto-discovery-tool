@@ -1,0 +1,361 @@
+# Assessment rules for cryptographic findings (BUILD_SPEC section 8).
+#
+# Each finding is matched against two lists, first match wins in each:
+#   quantum    sets the quantum status and the base priority
+#   classical  flags settings that are weak or broken today; it can only raise priority
+# The last rule in each list has no match and is the catch-all.
+#
+# A match lists conditions that must all hold:
+#   service, assetType, purpose, algorithm, parameter, protocolVersion, exposure,
+#   managedBy          the finding's value is one of the listed values
+#   parameterMatches   regular expression tested against the parameter
+#   details            field: regular expression; true if any value in that field of
+#                      the finding's details matches (case-insensitive)
+#
+# Priority is a number 1 to 4, or a number per exposure.
+
+meta:
+  version: "0.1.0"
+  # NOT YET VERIFIED. These rules are a starting point and must be checked against
+  # the current ASD ISM Guidelines for Cryptography before any client use. Fill in
+  # both fields when that check is done; the report prints them.
+  ismVersion: null
+  ismCheckedOn: null
+  awsNamesCheckedOn: "2026-12-14"
+
+quantum:
+  # --- Post-quantum algorithms on their own -------------------------------------
+  - id: pq-ml-kem
+    match: { algorithm: [ML-KEM] }
+    assess:
+      quantumStatus: pq
+      priority: 4
+      policyStatus: review_parameter_set
+      rationale: ML-KEM is a post-quantum key encapsulation mechanism (FIPS 203).
+      recommendedAction: Confirm the parameter set meets your policy. No migration needed.
+
+  - id: pq-ml-dsa
+    match: { algorithm: [ML-DSA] }
+    assess:
+      quantumStatus: pq
+      priority: 4
+      policyStatus: review_parameter_set
+      rationale: ML-DSA is a post-quantum signature algorithm (FIPS 204).
+      recommendedAction: Confirm the parameter set meets your policy. No migration needed.
+
+  # --- Endpoints that offer hybrid post-quantum key exchange --------------------
+  - id: hybrid-elb-policy
+    match: { service: [elbv2], purpose: [key_exchange], parameterMatches: "-PQ-" }
+    assess:
+      quantumStatus: hybrid_pq
+      priority: 4
+      policyStatus: review_parameter_set
+      rationale: >-
+        This security policy offers hybrid ML-KEM key exchange (X25519MLKEM768,
+        SecP256r1MLKEM768, SecP384r1MLKEM1024) alongside classical groups.
+      recommendedAction: >-
+        No change needed. Check that clients negotiate a hybrid group; the load
+        balancer connection log shows the key exchange used.
+
+  - id: hybrid-apigateway-policy
+    match: { service: [apigateway], purpose: [key_exchange], parameterMatches: "_PQ_" }
+    assess:
+      quantumStatus: hybrid_pq
+      priority: 4
+      policyStatus: review_parameter_set
+      rationale: This security policy offers hybrid ML-KEM key exchange for TLS 1.3.
+      recommendedAction: No change needed. Check that clients negotiate a hybrid group.
+
+  - id: hybrid-cloudfront
+    match: { service: [cloudfront], purpose: [key_exchange] }
+    assess:
+      quantumStatus: hybrid_pq
+      priority: 4
+      policyStatus: review_parameter_set
+      rationale: >-
+        CloudFront offers hybrid ML-KEM key exchange (X25519MLKEM768,
+        SecP256r1MLKEM768) to TLS 1.3 viewers under every security policy. Viewers
+        on TLS 1.2 or older still use classical key exchange.
+      recommendedAction: >-
+        No change needed for key exchange. Consider the TLSv1.3_2025 policy once all
+        viewers support TLS 1.3.
+
+  - id: hybrid-vpn-additional-round
+    match:
+      service: [vpn]
+      purpose: [key_exchange]
+      details: { additionalKeyExchanges: "^(35|36|37)$" }
+    assess:
+      quantumStatus: hybrid_pq
+      priority: 4
+      policyStatus: review_parameter_set
+      rationale: >-
+        The tunnel permits an additional ML-KEM key exchange round (RFC 9370) after
+        the Diffie-Hellman exchange.
+      recommendedAction: >-
+        Check the round is marked required on both phases, so the tunnel cannot fall
+        back to Diffie-Hellman alone.
+
+  - id: hybrid-transfer-ssh
+    match:
+      service: [transfer]
+      purpose: [key_exchange]
+      details: { sshKexs: "mlkem" }
+    assess:
+      quantumStatus: hybrid_pq
+      priority: 4
+      policyStatus: review_parameter_set
+      rationale: The server's security policy offers hybrid ML-KEM SSH key exchange.
+      recommendedAction: No change needed. Check that SFTP clients support ML-KEM key exchange.
+
+  - id: prestandard-transfer-kyber
+    match:
+      service: [transfer]
+      purpose: [key_exchange]
+      details: { sshKexs: "kyber" }
+    assess:
+      quantumStatus: unknown
+      priority: 2
+      rationale: >-
+        The server's security policy offers Kyber, the pre-standard version of
+        ML-KEM, which is not the standardised algorithm.
+      recommendedAction: Move to TransferSecurityPolicy-2025-03 or its FIPS variant.
+
+  # --- Classical key exchange ---------------------------------------------------
+  - id: classical-vpn-key-exchange
+    match: { service: [vpn], purpose: [key_exchange] }
+    assess:
+      quantumStatus: vulnerable
+      priority: 2
+      rationale: >-
+        The tunnel keys come from Diffie-Hellman alone. Traffic recorded today could
+        be decrypted by a future quantum computer.
+      recommendedAction: >-
+        Add an additional key exchange round using ML-KEM (method 36 or 37) on phase
+        1 and phase 2. The customer gateway must support RFC 9370.
+
+  - id: classical-transfer-key-exchange
+    match: { service: [transfer], purpose: [key_exchange] }
+    assess:
+      quantumStatus: vulnerable
+      priority: { internet: 1, internal: 2, unknown: 2 }
+      rationale: >-
+        The server's security policy offers classical key exchange only. Transfers
+        recorded today could be decrypted by a future quantum computer.
+      recommendedAction: Move to TransferSecurityPolicy-2025-03 or its FIPS variant.
+
+  - id: classical-classic-load-balancer
+    match: { service: [elb-classic], purpose: [key_exchange] }
+    assess:
+      quantumStatus: vulnerable
+      priority: { internet: 1, internal: 2, unknown: 2 }
+      rationale: >-
+        Classic Load Balancers have no security policy with post-quantum key
+        exchange. Traffic recorded today could be decrypted by a future quantum
+        computer.
+      recommendedAction: >-
+        Migrate to an Application or Network Load Balancer and use a security policy
+        with PQ in its name.
+
+  - id: classical-endpoint-key-exchange
+    match: { assetType: [protocol], purpose: [key_exchange] }
+    assess:
+      quantumStatus: vulnerable
+      priority: { internet: 1, internal: 2, unknown: 2 }
+      rationale: >-
+        This endpoint offers classical key exchange only. Traffic recorded today
+        could be decrypted by a future quantum computer.
+      recommendedAction: >-
+        Move to a security policy that offers hybrid ML-KEM key exchange (for load
+        balancers and API Gateway, one with PQ in its name).
+
+  - id: classical-key-agreement
+    match: { algorithm: [ECDH, DH], purpose: [key_exchange] }
+    assess:
+      quantumStatus: vulnerable
+      priority: 2
+      rationale: Elliptic-curve and finite-field key agreement are broken by Shor's algorithm.
+      recommendedAction: Plan a move to ML-KEM for key establishment.
+
+  - id: classical-rsa-encryption
+    match:
+      algorithm: [RSA]
+      details: { keyUsage: "^ENCRYPT_DECRYPT$" }
+    assess:
+      quantumStatus: vulnerable
+      priority: 2
+      rationale: >-
+        RSA encryption is broken by Shor's algorithm. Data encrypted to this key
+        today could be decrypted later.
+      recommendedAction: Use a symmetric KMS key, or ML-KEM, for new data.
+
+  # --- Classical signatures and certificates -------------------------------------
+  - id: classical-signature
+    match: { algorithm: [RSA, ECDSA, EdDSA, ECDH, DH, SM2] }
+    assess:
+      quantumStatus: vulnerable
+      priority: 3
+      rationale: >-
+        RSA and elliptic-curve algorithms are broken by Shor's algorithm. A future
+        quantum computer could forge signatures made with this key.
+      recommendedAction: >-
+        Plan a move to ML-DSA as services support it. Give priority to long-lived
+        keys such as certificate authorities and code signing.
+
+  # --- Symmetric encryption and hashes -------------------------------------------
+  - id: symmetric-aes-256
+    match: { algorithm: [AES], parameter: ["256"] }
+    assess:
+      quantumStatus: symmetric_ok
+      priority: 4
+      rationale: AES-256 keeps an adequate security margin against quantum attack.
+      recommendedAction: No change needed.
+
+  - id: symmetric-aes-short
+    match: { algorithm: [AES], parameter: ["128", "192"] }
+    assess:
+      quantumStatus: symmetric_weak
+      priority: 4
+      rationale: AES with a key shorter than 256 bits is below the long-term bar.
+      recommendedAction: Use AES-256 for new data.
+
+  - id: hash-long
+    match: { algorithm: [HMAC, SHA], parameter: [SHA-384, SHA-512] }
+    assess:
+      quantumStatus: symmetric_ok
+      priority: 4
+      rationale: SHA-384 and SHA-512 keep an adequate security margin against quantum attack.
+      recommendedAction: No change needed.
+
+  - id: hash-short
+    match: { algorithm: [HMAC, SHA], parameter: [SHA-224, SHA-256] }
+    assess:
+      quantumStatus: symmetric_weak
+      priority: 4
+      rationale: SHA-224 and SHA-256 are below the long-term bar.
+      recommendedAction: Use SHA-384 or SHA-512 for new keys.
+
+  # --- No encryption --------------------------------------------------------------
+  - id: no-encryption-at-rest
+    match: { algorithm: [none], purpose: [encryption_at_rest] }
+    assess:
+      quantumStatus: unknown
+      classicalStatus: weak
+      priority: 2
+      rationale: Storage encryption is turned off, so there is no algorithm to assess.
+      recommendedAction: Turn on storage encryption with a KMS key.
+
+  # --- Catch-all ------------------------------------------------------------------
+  - id: unclassified
+    match: {}
+    assess:
+      quantumStatus: unknown
+      priority: 3
+      rationale: No rule recognises this algorithm or setting.
+      recommendedAction: Review by hand and add a rule if it should be classified.
+
+classical:
+  - id: tls-below-1-2
+    match:
+      details: { protocols: "^(SSLv2|SSLv3|TLSv1|TLSv1\\.0|TLSv1\\.1)$" }
+    assess:
+      classicalStatus: deprecated
+      priority: 1
+      rationale: The endpoint still accepts TLS versions below 1.2.
+      recommendedAction: Move to a security policy with a minimum of TLS 1.2.
+
+  - id: tls-minimum-below-1-2
+    match: { protocolVersion: [SSLv2, SSLv3, TLSv1, TLSv1.0, TLSv1.1] }
+    assess:
+      classicalStatus: deprecated
+      priority: 1
+      rationale: The endpoint still accepts TLS versions below 1.2.
+      recommendedAction: Move to a security policy with a minimum of TLS 1.2.
+
+  - id: broken-cipher
+    match:
+      details: { ciphers: "3DES|DES-CBC3|RC4|MD5|-SHA$" }
+    assess:
+      classicalStatus: deprecated
+      priority: 1
+      rationale: The policy allows 3DES, RC4, MD5 or SHA-1 cipher suites.
+      recommendedAction: Move to a security policy without those cipher suites.
+
+  - id: ssh-sha1
+    match:
+      details: { sshKexs: "sha1$" }
+    assess:
+      classicalStatus: deprecated
+      priority: 1
+      rationale: The policy allows SSH key exchange that relies on SHA-1.
+      recommendedAction: Move to a current Transfer Family security policy.
+
+  - id: ssh-sha1-mac
+    match:
+      details: { sshMacs: "^hmac-sha1" }
+    assess:
+      classicalStatus: deprecated
+      priority: 1
+      rationale: The policy allows SHA-1 message authentication for SSH.
+      recommendedAction: Move to a current Transfer Family security policy.
+
+  - id: vpn-small-dh-group
+    match:
+      service: [vpn]
+      details: { phase1DhGroups: "^(2|5)$" }
+    assess:
+      classicalStatus: deprecated
+      priority: 1
+      rationale: The tunnel permits Diffie-Hellman groups 2 or 5 (1024 and 1536 bits).
+      recommendedAction: Remove groups below 14 from the tunnel options.
+
+  - id: vpn-small-dh-group-phase2
+    match:
+      service: [vpn]
+      details: { phase2DhGroups: "^(2|5)$" }
+    assess:
+      classicalStatus: deprecated
+      priority: 1
+      rationale: The tunnel permits Diffie-Hellman groups 2 or 5 (1024 and 1536 bits).
+      recommendedAction: Remove groups below 14 from the tunnel options.
+
+  - id: vpn-sha1-integrity
+    match:
+      service: [vpn]
+      details: { phase1Integrity: "^SHA1$" }
+    assess:
+      classicalStatus: deprecated
+      priority: 1
+      rationale: The tunnel permits SHA-1 for integrity.
+      recommendedAction: Remove SHA1 from the tunnel's integrity algorithms.
+
+  - id: rsa-1024
+    match: { algorithm: [RSA], parameter: ["1024"] }
+    assess:
+      classicalStatus: deprecated
+      priority: 1
+      rationale: A 1024-bit RSA key can be broken with classical computing.
+      recommendedAction: Replace the key or certificate now.
+
+  - id: sha1-signature
+    match:
+      details: { signatureAlgorithm: "SHA1|MD5" }
+    assess:
+      classicalStatus: deprecated
+      priority: 1
+      rationale: The certificate is signed using SHA-1 or MD5.
+      recommendedAction: Reissue the certificate with a SHA-2 signature.
+
+  - id: vpn-ikev1
+    match:
+      service: [vpn]
+      details: { ikeVersions: "^ikev1$" }
+    assess:
+      classicalStatus: weak
+      rationale: The tunnel permits IKEv1, which cannot use post-quantum key exchange.
+      recommendedAction: Restrict the tunnel to IKEv2.
+
+  - id: classical-ok
+    match: {}
+    assess:
+      classicalStatus: ok

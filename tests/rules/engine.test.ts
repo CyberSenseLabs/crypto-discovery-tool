@@ -1,0 +1,262 @@
+import { readFileSync } from "node:fs";
+import { describe, expect, test } from "vitest";
+import type { Assessment, Finding } from "@/lib/models";
+import { assess, parseRules } from "@/lib/rules/engine";
+import { defaultRules } from "@/lib/rules/load";
+
+const rules = defaultRules();
+
+function finding(overrides: Partial<Finding>): Finding {
+  return {
+    findingId: "f",
+    collector: "test",
+    observedAt: "2026-12-14T00:00:00.000Z",
+    accountId: "123456789012",
+    region: "ap-southeast-2",
+    service: "kms",
+    resourceArn: "arn:aws:kms:ap-southeast-2:123456789012:key/example",
+    resourceName: "example",
+    assetType: "key",
+    purpose: "signature",
+    algorithm: null,
+    parameter: null,
+    protocol: null,
+    protocolVersion: null,
+    exposure: "internal",
+    managedBy: "customer",
+    evidence: "test",
+    details: {},
+    ...overrides,
+  };
+}
+
+const endpoint = (service: string, overrides: Partial<Finding> = {}) =>
+  finding({
+    service,
+    assetType: "protocol",
+    purpose: "key_exchange",
+    protocol: "TLS",
+    exposure: "internet",
+    ...overrides,
+  });
+
+type Expected = Partial<Assessment>;
+
+// One fixture per rule. A rule with no fixture here fails the coverage test below.
+const QUANTUM: Record<string, [Finding, Expected]> = {
+  "pq-ml-kem": [
+    finding({ algorithm: "ML-KEM", parameter: "768", purpose: "key_exchange" }),
+    { quantumStatus: "pq", priority: 4, policyStatus: "review_parameter_set" },
+  ],
+  "pq-ml-dsa": [
+    finding({ algorithm: "ML-DSA", parameter: "87" }),
+    { quantumStatus: "pq", priority: 4 },
+  ],
+  "hybrid-elb-policy": [
+    endpoint("elbv2", { parameter: "ELBSecurityPolicy-TLS13-1-2-Res-PQ-2025-09" }),
+    { quantumStatus: "hybrid_pq", priority: 4 },
+  ],
+  "hybrid-apigateway-policy": [
+    endpoint("apigateway", { parameter: "SecurityPolicy_TLS13_1_2_FIPS_PQ_2025_09" }),
+    { quantumStatus: "hybrid_pq", priority: 4 },
+  ],
+  "hybrid-cloudfront": [
+    endpoint("cloudfront", { parameter: "TLSv1.2_2021", protocolVersion: "TLSv1.2" }),
+    { quantumStatus: "hybrid_pq", priority: 4 },
+  ],
+  "hybrid-vpn-additional-round": [
+    endpoint("vpn", { algorithm: "DH", details: { additionalKeyExchanges: [36] } }),
+    { quantumStatus: "hybrid_pq", priority: 4 },
+  ],
+  "hybrid-transfer-ssh": [
+    endpoint("transfer", { details: { sshKexs: ["mlkem768x25519-sha256", "curve25519-sha256"] } }),
+    { quantumStatus: "hybrid_pq", priority: 4 },
+  ],
+  "prestandard-transfer-kyber": [
+    endpoint("transfer", { details: { sshKexs: ["x25519-kyber-512r3-sha256-d00@amazon.com"] } }),
+    { quantumStatus: "unknown", priority: 2 },
+  ],
+  "classical-vpn-key-exchange": [
+    endpoint("vpn", { algorithm: "DH", details: { additionalKeyExchanges: [] } }),
+    { quantumStatus: "vulnerable", priority: 2 },
+  ],
+  "classical-transfer-key-exchange": [
+    endpoint("transfer", { details: { sshKexs: ["curve25519-sha256"] } }),
+    { quantumStatus: "vulnerable", priority: 1 },
+  ],
+  "classical-classic-load-balancer": [
+    endpoint("elb-classic", { exposure: "internal" }),
+    { quantumStatus: "vulnerable", priority: 2 },
+  ],
+  "classical-endpoint-key-exchange": [
+    endpoint("elbv2", { parameter: "ELBSecurityPolicy-TLS13-1-2-2021-06" }),
+    { quantumStatus: "vulnerable", priority: 1 },
+  ],
+  "classical-key-agreement": [
+    finding({ algorithm: "ECDH", parameter: "P-256", purpose: "key_exchange" }),
+    { quantumStatus: "vulnerable", priority: 2 },
+  ],
+  "classical-rsa-encryption": [
+    finding({
+      algorithm: "RSA",
+      parameter: "4096",
+      purpose: "encryption_at_rest",
+      details: { keyUsage: "ENCRYPT_DECRYPT" },
+    }),
+    { quantumStatus: "vulnerable", priority: 2 },
+  ],
+  "classical-signature": [
+    finding({ algorithm: "ECDSA", parameter: "P-384", assetType: "certificate" }),
+    { quantumStatus: "vulnerable", priority: 3 },
+  ],
+  "symmetric-aes-256": [
+    finding({ algorithm: "AES", parameter: "256", purpose: "encryption_at_rest" }),
+    { quantumStatus: "symmetric_ok", priority: 4 },
+  ],
+  "symmetric-aes-short": [
+    finding({ algorithm: "AES", parameter: "128", purpose: "encryption_at_rest" }),
+    { quantumStatus: "symmetric_weak", priority: 4 },
+  ],
+  "hash-long": [
+    finding({ algorithm: "HMAC", parameter: "SHA-384", purpose: "hash" }),
+    { quantumStatus: "symmetric_ok", priority: 4 },
+  ],
+  "hash-short": [
+    finding({ algorithm: "HMAC", parameter: "SHA-256", purpose: "hash" }),
+    { quantumStatus: "symmetric_weak", priority: 4 },
+  ],
+  "no-encryption-at-rest": [
+    finding({ service: "rds", algorithm: "none", purpose: "encryption_at_rest" }),
+    { quantumStatus: "unknown", classicalStatus: "weak", priority: 2 },
+  ],
+  unclassified: [
+    finding({ algorithm: "Camellia", parameter: "256" }),
+    { quantumStatus: "unknown", priority: 3, classicalStatus: "ok" },
+  ],
+};
+
+const hybridListener = { parameter: "ELBSecurityPolicy-TLS13-1-2-PQ-2025-09" };
+const CLASSICAL: Record<string, [Finding, Expected]> = {
+  "tls-below-1-2": [
+    endpoint("elbv2", { ...hybridListener, details: { protocols: ["TLSv1.1", "TLSv1.2"] } }),
+    { classicalStatus: "deprecated", priority: 1, quantumStatus: "hybrid_pq" },
+  ],
+  "tls-minimum-below-1-2": [
+    endpoint("cloudfront", { parameter: "TLSv1_2016", protocolVersion: "TLSv1" }),
+    { classicalStatus: "deprecated", priority: 1, quantumStatus: "hybrid_pq" },
+  ],
+  "broken-cipher": [
+    endpoint("elbv2", { details: { protocols: ["TLSv1.2"], ciphers: ["ECDHE-RSA-AES128-GCM-SHA256", "DES-CBC3-SHA"] } }),
+    { classicalStatus: "deprecated", priority: 1 },
+  ],
+  "ssh-sha1": [
+    endpoint("transfer", { exposure: "internal", details: { sshKexs: ["diffie-hellman-group14-sha1"] } }),
+    { classicalStatus: "deprecated", priority: 1 },
+  ],
+  "ssh-sha1-mac": [
+    endpoint("transfer", { exposure: "internal", details: { sshKexs: ["curve25519-sha256"], sshMacs: ["hmac-sha1"] } }),
+    { classicalStatus: "deprecated", priority: 1 },
+  ],
+  "vpn-small-dh-group": [
+    endpoint("vpn", { details: { phase1DhGroups: [2, 14, 20] } }),
+    { classicalStatus: "deprecated", priority: 1 },
+  ],
+  "vpn-small-dh-group-phase2": [
+    endpoint("vpn", { details: { phase1DhGroups: [20], phase2DhGroups: [5] } }),
+    { classicalStatus: "deprecated", priority: 1 },
+  ],
+  "vpn-sha1-integrity": [
+    endpoint("vpn", { details: { phase1DhGroups: [20], phase1Integrity: ["SHA1", "SHA2-256"] } }),
+    { classicalStatus: "deprecated", priority: 1 },
+  ],
+  "rsa-1024": [
+    finding({ algorithm: "RSA", parameter: "1024", assetType: "certificate" }),
+    { classicalStatus: "deprecated", priority: 1, quantumStatus: "vulnerable" },
+  ],
+  "sha1-signature": [
+    finding({ algorithm: "RSA", parameter: "2048", assetType: "certificate", details: { signatureAlgorithm: "SHA1WITHRSA" } }),
+    { classicalStatus: "deprecated", priority: 1 },
+  ],
+  "vpn-ikev1": [
+    endpoint("vpn", { details: { phase1DhGroups: [20], ikeVersions: ["ikev1", "ikev2"] } }),
+    // Weak, not broken: the priority stays where the quantum rule put it.
+    { classicalStatus: "weak", priority: 2 },
+  ],
+  "classical-ok": [
+    finding({ algorithm: "AES", parameter: "256", purpose: "encryption_at_rest" }),
+    { classicalStatus: "ok", ruleId: "symmetric-aes-256" },
+  ],
+};
+
+describe("default rules", () => {
+  test("every rule has a fixture", () => {
+    expect(Object.keys(QUANTUM).sort()).toEqual(rules.quantum.map((r) => r.id).sort());
+    expect(Object.keys(CLASSICAL).sort()).toEqual(rules.classical.map((r) => r.id).sort());
+  });
+
+  test.each(Object.entries(QUANTUM))("quantum rule %s", (id, [input, expected]) => {
+    const result = assess(input, rules);
+    expect(result.ruleId.split("+")[0]).toBe(id);
+    expect(result).toMatchObject(expected);
+    expect(result.rationale.length).toBeGreaterThan(10);
+    expect(result.recommendedAction.length).toBeGreaterThan(5);
+  });
+
+  test.each(Object.entries(CLASSICAL))("classical rule %s", (id, [input, expected]) => {
+    const result = assess(input, rules);
+    if (id !== "classical-ok") expect(result.ruleId.split("+")[1]).toBe(id);
+    expect(result).toMatchObject(expected);
+  });
+
+  test("the spec's starter table holds", () => {
+    for (const algorithm of ["RSA", "DH", "ECDH", "ECDSA", "EdDSA"]) {
+      for (const parameter of ["2048", "P-521", "Ed25519"]) {
+        expect(assess(finding({ algorithm, parameter }), rules).quantumStatus).toBe("vulnerable");
+      }
+    }
+  });
+
+  test("a classical problem raises priority and leads the explanation", () => {
+    const result = assess(
+      endpoint("cloudfront", { parameter: "TLSv1", protocolVersion: "TLSv1" }),
+      rules,
+    );
+    expect(result).toMatchObject({ quantumStatus: "hybrid_pq", classicalStatus: "deprecated", priority: 1 });
+    expect(result.rationale).toMatch(/^The endpoint still accepts TLS versions below 1\.2\./);
+    expect(result.ruleId).toBe("hybrid-cloudfront+tls-minimum-below-1-2");
+  });
+
+  test("internet-facing classical key exchange outranks internal", () => {
+    const policy = { parameter: "ELBSecurityPolicy-TLS13-1-2-2021-06" };
+    expect(assess(endpoint("elbv2", { ...policy, exposure: "internet" }), rules).priority).toBe(1);
+    expect(assess(endpoint("elbv2", { ...policy, exposure: "internal" }), rules).priority).toBe(2);
+    expect(assess(endpoint("elbv2", { ...policy, exposure: "unknown" }), rules).priority).toBe(2);
+  });
+
+  test("the header says the ISM check has not been done", () => {
+    expect(rules.meta).toEqual({
+      version: "0.1.0",
+      ismVersion: null,
+      ismCheckedOn: null,
+      awsNamesCheckedOn: "2026-12-14",
+    });
+  });
+});
+
+describe("rules file validation", () => {
+  const text = readFileSync("lib/rules/default.yaml", "utf8");
+
+  test("rejects a file without a catch-all", () => {
+    expect(() => parseRules(text.replace(/ {2}- id: unclassified\n {4}match: \{\}/, "  - id: unclassified\n    match: { algorithm: [X] }"))).toThrow(/catch-all/);
+  });
+
+  test("rejects unknown fields, statuses and priorities", () => {
+    expect(() => parseRules(text.replace("quantumStatus: pq", "quantumStatus: safe"))).toThrow();
+    expect(() => parseRules(text.replace("priority: 4", "priority: 5"))).toThrow();
+    expect(() => parseRules(text.replace("match: { algorithm: [ML-KEM] }", "match: { algorithim: [ML-KEM] }"))).toThrow();
+  });
+
+  test("rejects duplicate rule IDs", () => {
+    expect(() => parseRules(text.replace("id: pq-ml-dsa", "id: pq-ml-kem"))).toThrow(/unique/);
+  });
+});

@@ -20,7 +20,7 @@
   /* Quantum status. Always paired with a glyph and a label, never colour alone. */
   --status-vulnerable: #ff8370;
   --status-hybrid: #f2c14e;
-  --status-pq: #86e08f;
+  --status-pq: #62d99a;
   --status-neutral: #9db0c9;
 }
 

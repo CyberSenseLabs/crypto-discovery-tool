@@ -58,7 +58,14 @@ export async function runScan(options: RunScanOptions): Promise<void> {
   if (!start.ok) throw new ScanStartError(started.error ?? "start_failed");
 
   const regions = [GLOBAL_REGION, ...options.regions];
-  dispatch({ type: "begin", accountId: started.accountId, mode: options.mode, regions });
+  dispatch({
+    type: "begin",
+    accountId: started.accountId,
+    mode: options.mode,
+    regions,
+    rules: started.rules ?? null,
+    startedAt: new Date().toISOString(),
+  });
 
   const queue = [...regions];
   const worker = async () => {

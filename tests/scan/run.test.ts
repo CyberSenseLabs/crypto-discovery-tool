@@ -5,7 +5,8 @@ import { createClientProvider } from "@/lib/aws/clients";
 import { FIXTURE_REGIONS, fixtureResponder } from "@/lib/aws/fixtures";
 import { listEnabledRegions } from "@/lib/aws/regions";
 import { ReadOnlyViolationError } from "@/lib/aws/read-only-guard";
-import { FindingSchema } from "@/lib/models";
+import { AssessmentSchema, FindingSchema } from "@/lib/models";
+import { defaultRules } from "@/lib/rules/load";
 import type { ScanEvent } from "@/lib/scan/events";
 import { runRegionScan } from "@/lib/scan/run";
 import { GLOBAL_REGION, SCAN_SERVICES, servicesFor } from "@/lib/scan/services";
@@ -20,6 +21,7 @@ async function scan(region: string) {
     region,
     cloudTrailDays: 7,
     clients,
+    rules: defaultRules(),
     emit: (event) => events.push(event),
   });
   return { events, summary };
@@ -71,6 +73,11 @@ describe("mocked scan", () => {
     for (const finding of findings) {
       expect(() => FindingSchema.parse(finding)).not.toThrow();
       expect(finding.accountId).toBe(ACCOUNT);
+    }
+    // Every finding is assessed before it is streamed.
+    for (const event of events) {
+      if (event.type !== "finding") continue;
+      expect(() => AssessmentSchema.parse(event.assessment)).not.toThrow();
     }
     const ids = findings.map((f) => f.findingId);
     expect(new Set(ids).size).toBe(ids.length);

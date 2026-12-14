@@ -1,0 +1,147 @@
+import { beforeAll, describe, expect, test } from "vitest";
+import { fireEvent, render, screen, within } from "@testing-library/react";
+import { Dashboard } from "@/components/results/dashboard";
+import { dialPoints } from "@/components/results/readiness-dial";
+import { readiness } from "@/lib/readiness";
+import {
+  assetName,
+  countsByService,
+  keyExchangeSummary,
+  priorityActions,
+  statusCounts,
+} from "@/lib/results";
+import { initialScanState, type AssessedFinding, type ScanState } from "@/lib/scan/state";
+import { fixtureScanState } from "../helpers/fixture-scan";
+
+let scan: ScanState;
+beforeAll(async () => {
+  scan = await fixtureScanState();
+  // jsdom has no layout, so scrolling is a no-op here.
+  Element.prototype.scrollIntoView = () => {};
+});
+
+describe("readiness score", () => {
+  test("is the share of in-transit endpoints offering post-quantum key exchange", () => {
+    const result = readiness(scan.findings);
+    expect(result).toMatchObject({ percent: 33, ready: 4, total: 12 });
+    expect(result.byService).toContainEqual({ service: "cloudfront", ready: 2, total: 2 });
+    expect(result.byService).toContainEqual({ service: "vpn", ready: 0, total: 2 });
+  });
+
+  test("ignores keys, certificates and storage", () => {
+    const notEndpoints = scan.findings.filter((f) => f.finding.assetType !== "protocol");
+    expect(notEndpoints.length).toBeGreaterThan(10);
+    expect(readiness(notEndpoints)).toMatchObject({ percent: null, total: 0 });
+  });
+
+  test("rounds down, so 100 means every endpoint", () => {
+    const endpoints = scan.findings.filter((f) => f.finding.service === "cloudfront");
+    const classical = scan.findings.find((f) => f.finding.service === "transfer")!;
+    const many: AssessedFinding[] = [...Array.from({ length: 199 }, () => endpoints[0]), classical];
+    expect(readiness(many).percent).toBe(99);
+    expect(readiness(endpoints).percent).toBe(100);
+  });
+
+  test("the dial never rounds a partial result to none or all", () => {
+    expect(dialPoints(4, 12)).toEqual({ points: 12, lit: 4 });
+    expect(dialPoints(1, 1000)).toEqual({ points: 48, lit: 1 });
+    expect(dialPoints(999, 1000)).toEqual({ points: 48, lit: 47 });
+    expect(dialPoints(0, 1000)).toEqual({ points: 48, lit: 0 });
+  });
+});
+
+describe("result helpers", () => {
+  test("every finding in the example scan is assessed", () => {
+    expect(scan.findings.length).toBeGreaterThan(25);
+    for (const { assessment } of scan.findings) expect(assessment.ruleId).toBeTruthy();
+    const counts = statusCounts(scan.findings);
+    expect(Object.values(counts).reduce((a, b) => a + b)).toBe(scan.findings.length);
+    expect(counts.vulnerable).toBeGreaterThan(0);
+    expect(counts.hybrid_pq).toBe(4);
+    expect(counts.pq).toBe(1);
+  });
+
+  test("counts per service add up", () => {
+    const rows = countsByService(scan.findings);
+    expect(rows.reduce((sum, row) => sum + row.total, 0)).toBe(scan.findings.length);
+    expect(rows.map((r) => r.service)).not.toContain("cloudtrail");
+  });
+
+  test("priority actions lead with priority 1 and leave out informational findings", () => {
+    const actions = priorityActions(scan.findings);
+    expect(actions[0].priority).toBe(1);
+    expect(actions.map((a) => a.priority)).toEqual([...actions.map((a) => a.priority)].sort());
+    expect(actions.every((a) => a.priority < 4)).toBe(true);
+  });
+
+  test("asset names", () => {
+    const base = scan.findings[0].finding;
+    expect(assetName({ ...base, algorithm: "RSA", parameter: "2048" })).toBe("RSA 2048");
+    expect(assetName({ ...base, algorithm: null, parameter: "TLS_1_2" })).toBe("TLS_1_2");
+    expect(assetName({ ...base, algorithm: "none", parameter: null })).toBe("Not encrypted");
+    expect(assetName({ ...base, algorithm: null, parameter: null, protocol: null })).toBe("Unknown");
+  });
+
+  test("CloudTrail rows are merged across regions and principals", () => {
+    const summary = keyExchangeSummary(scan.cloudTrail.rows);
+    expect(summary.byClass).toEqual({ post_quantum: 14, classical: 15, not_logged: 4 });
+    expect(summary.total).toBe(33);
+    expect(summary.top[0]).toMatchObject({ keyExchange: "X25519MLKEM768", count: 14 });
+  });
+});
+
+describe("dashboard from the example scan", () => {
+  test("shows the readiness headline, charts and priority actions", () => {
+    render(<Dashboard scan={scan} />);
+
+    expect(
+      screen.getByRole("img", {
+        name: "33% ready: 4 of 12 in-transit endpoints offer post-quantum key exchange.",
+      }),
+    ).toBeDefined();
+    expect(screen.getByRole("heading", { name: "Priority actions" })).toBeDefined();
+    expect(screen.getByRole("img", { name: /^All assets: \d+ quantum-vulnerable/ })).toBeDefined();
+    expect(screen.getByRole("img", { name: /^KMS: / })).toBeDefined();
+    expect(screen.getByText("X25519MLKEM768")).toBeDefined();
+    expect(screen.getByText(/us-east-1/, { selector: "li *" })).toBeDefined();
+    expect(screen.getByText(/have not yet been checked against the ASD/)).toBeDefined();
+  });
+
+  test("the findings table lists every asset and filters by service, priority and status", () => {
+    render(<Dashboard scan={scan} />);
+    const total = scan.findings.length;
+    const rows = () => within(screen.getAllByRole("table").at(-1)!).getAllByRole("row").length - 1;
+
+    expect(screen.getByText(`${total} of ${total} assets`)).toBeDefined();
+    expect(rows()).toBe(total);
+
+    fireEvent.change(screen.getByLabelText("Service"), { target: { value: "kms" } });
+    const kms = scan.findings.filter((f) => f.finding.service === "kms").length;
+    expect(rows()).toBe(kms);
+
+    fireEvent.change(screen.getByLabelText("Quantum status"), { target: { value: "pq" } });
+    expect(rows()).toBe(1);
+    expect(screen.getByText("alias/release-signing-pq")).toBeDefined();
+    expect(screen.getByText("(Post-quantum)")).toBeDefined();
+
+    fireEvent.change(screen.getByLabelText("Priority"), { target: { value: "1" } });
+    expect(screen.getByText("No assets match these filters.")).toBeDefined();
+
+    fireEvent.click(screen.getByRole("button", { name: "Clear filters" }));
+    expect(rows()).toBe(total);
+  });
+
+  test("a priority action filters the table to that priority", () => {
+    render(<Dashboard scan={scan} />);
+    const p1 = scan.findings.filter((f) => f.assessment.priority === 1).length;
+    fireEvent.click(screen.getAllByRole("button", { name: /show priority 1 in the table/ })[0]);
+    expect(screen.getByText(`${p1} of ${scan.findings.length} assets`)).toBeDefined();
+  });
+
+  test("renders an empty scan without a readiness figure", () => {
+    render(<Dashboard scan={{ ...initialScanState, phase: "done", regions: ["global"] }} />);
+    expect(screen.getByRole("img", { name: /No in-transit endpoints were found/ })).toBeDefined();
+    expect(screen.getByText("No assets match these filters.")).toBeDefined();
+    expect(screen.getByText(/Nothing in this scan needs work/)).toBeDefined();
+  });
+});
