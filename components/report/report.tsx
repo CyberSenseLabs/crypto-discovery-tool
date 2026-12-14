@@ -2,7 +2,9 @@ import { PriorityBadge } from "@/components/results/priority-badge";
 import { ReadinessDial } from "@/components/results/readiness-dial";
 import { StatusBar, StatusCountList } from "@/components/results/status-bar";
 import { GAP_REASONS } from "@/components/scan-grid";
+import { SummaryOverview } from "@/components/report/summary-overview";
 import { AlgorithmChip } from "@/components/ui/algorithm-chip";
+import { LatticeMark } from "@/components/ui/lattice-mark";
 import { STATUS_DISPLAY } from "@/lib/quantum-status";
 import {
   ISM_SOURCE,
@@ -92,7 +94,10 @@ export function Report({ scan, marking }: { scan: ScanState; marking: string }) 
 
       <section aria-labelledby="report-title" className="report-section flex min-h-[220mm] flex-col gap-10">
         {marking && <p className="text-center text-sm font-bold print:hidden">{marking}</p>}
-        <p className="display text-lg">Lattice</p>
+        <p className="display flex items-center gap-3 text-2xl">
+          <LatticeMark size={34} />
+          Lattice
+        </p>
         <div className="mt-[30mm] flex flex-col gap-4">
           <h1 id="report-title" className="display text-4xl">
             Post-quantum readiness report
@@ -129,6 +134,7 @@ export function Report({ scan, marking }: { scan: ScanState; marking: string }) 
       </section>
 
       <Section id="summary" title="Executive summary">
+        <SummaryOverview summary={summary} counts={counts} />
         <ul className="flex max-w-2xl list-disc flex-col gap-2 pl-5">
           {summarySentences(summary).map((sentence) => (
             <li key={sentence}>{sentence}</li>

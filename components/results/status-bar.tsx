@@ -11,7 +11,7 @@ const FILL: Record<QuantumStatus, string> = {
   unknown:
     "bg-[repeating-linear-gradient(135deg,var(--status-neutral)_0_2px,transparent_2px_6px)] outline outline-1 -outline-offset-1 outline-neutral",
 };
-const GLYPH_TONE: Record<QuantumStatus, string> = {
+export const GLYPH_TONE: Record<QuantumStatus, string> = {
   vulnerable: "text-vulnerable",
   hybrid_pq: "text-hybrid",
   pq: "text-pq",

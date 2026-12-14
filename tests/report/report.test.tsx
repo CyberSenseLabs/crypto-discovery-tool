@@ -259,3 +259,36 @@ describe("print stylesheet", () => {
     expect(css).toMatch(/\.report\s*{\s*color-scheme: light;/);
   });
 });
+
+describe("report cover and overview", () => {
+  test("the cover carries the Lattice mark beside the name", () => {
+    const { container } = render(<Report scan={scan} marking="" />);
+    const cover = container.querySelector("section[aria-labelledby='report-title']")!;
+    const name = within(cover as HTMLElement).getByText("Lattice");
+    expect(name.querySelector("svg[aria-hidden='true']")).not.toBeNull();
+  });
+
+  test("the executive summary opens with an overview figure that matches the scan", () => {
+    render(<Report scan={scan} marking="" />);
+    const summary = reportSummary(scan);
+    const figure = screen.getByRole("figure", { name: /Overview of the scan/ });
+    expect(within(figure).getByText("33%")).toBeTruthy();
+    expect(
+      within(figure).getByRole("img", {
+        name: "4 of 12 endpoints offer post-quantum key exchange",
+      }),
+    ).toBeTruthy();
+    for (const priority of [1, 2, 3, 4] as const) {
+      const row = within(figure).getByText(`P${priority}`).closest("div")!;
+      expect(row.lastElementChild?.textContent).toBe(String(summary.byPriority[priority]));
+    }
+    expect(within(figure).getByText(`(${scan.findings.length} in total)`)).toBeTruthy();
+    expect(within(figure).getByRole("img", { name: /^Overview of all assets: / })).toBeTruthy();
+  });
+
+  test("an empty scan gets an overview without a readiness figure", () => {
+    render(<Report scan={{ ...initialScanState, phase: "done" }} marking="" />);
+    const figure = screen.getByRole("figure", { name: /Overview of the scan/ });
+    expect(within(figure).getByText("No in-transit endpoints were found.")).toBeTruthy();
+  });
+});
