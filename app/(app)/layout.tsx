@@ -1,10 +1,9 @@
 import Link from "next/link";
 import { auth } from "@clerk/nextjs/server";
 import { UserButton } from "@clerk/nextjs";
+import { Wordmark } from "@/components/site-header";
 
-const NAV = [
-  { href: "/connect", label: "Connect AWS" },
-] as const;
+const NAV = [{ href: "/connect", label: "Connect AWS" }] as const;
 
 export default async function AppLayout({ children }: LayoutProps<"/">) {
   // Checked here as well as in proxy.ts, so the shell never renders without a session.
@@ -12,14 +11,12 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
   if (!userId) return redirectToSignIn();
 
   return (
-    <div className="flex flex-1 flex-col">
-      <header className="flex items-center justify-between border-b border-border bg-surface px-6 py-3">
-        <div className="flex items-center gap-8">
-          <Link href="/connect" className="font-semibold tracking-tight">
-            Lattice
-          </Link>
+    <div className="lattice-texture flex flex-1 flex-col">
+      <header className="flex items-center justify-between border-b border-line bg-surface px-6 py-3 md:px-10">
+        <div className="flex items-center gap-10">
+          <Wordmark href="/connect" />
           <nav aria-label="Main">
-            <ul className="flex gap-4 text-sm text-muted">
+            <ul className="flex gap-6 text-sm text-muted">
               {NAV.map((item) => (
                 <li key={item.href}>
                   <Link href={item.href} className="hover:text-foreground">
@@ -32,7 +29,7 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
         </div>
         <UserButton />
       </header>
-      <main className="flex flex-1 flex-col p-6">{children}</main>
+      <main className="flex flex-1 flex-col px-6 py-10 md:px-10">{children}</main>
     </div>
   );
 }

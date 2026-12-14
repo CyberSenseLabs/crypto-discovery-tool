@@ -1,33 +1,95 @@
 @import "tailwindcss";
 
+/*
+ * Design tokens (BUILD_SPEC section 9). Dark is the default theme; the light theme
+ * for the printed report is added with the report itself.
+ */
 :root {
   color-scheme: dark;
-  --background: #070c16;
-  --surface: #0d1626;
-  --border: #24344d;
-  --foreground: #e6edf7;
-  --muted: #9fb0c8;
-  --accent: #2dd4d0;
+
+  --ink: #060b14; /* page background: deep blue-black */
+  --surface: #0c1524; /* panels */
+  --raised: #132038; /* controls and table headers */
+  --line: #22324b; /* hairlines and borders */
+  --foreground: #e8eef8;
+  --muted: #9db0c9;
+
+  --accent: #35d6cf; /* the one luminous accent */
   --accent-foreground: #04121a;
+
+  /* Quantum status. Always paired with a glyph and a label, never colour alone. */
+  --status-vulnerable: #ff8370;
+  --status-hybrid: #f2c14e;
+  --status-pq: #86e08f;
+  --status-neutral: #9db0c9;
 }
 
 @theme inline {
-  --color-background: var(--background);
+  --color-ink: var(--ink);
   --color-surface: var(--surface);
-  --color-border: var(--border);
+  --color-raised: var(--raised);
+  --color-line: var(--line);
   --color-foreground: var(--foreground);
   --color-muted: var(--muted);
   --color-accent: var(--accent);
   --color-accent-foreground: var(--accent-foreground);
+  --color-vulnerable: var(--status-vulnerable);
+  --color-hybrid: var(--status-hybrid);
+  --color-pq: var(--status-pq);
+  --color-neutral: var(--status-neutral);
+
+  --font-sans: "Archivo Variable", system-ui, sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, "SF Mono", Menlo, monospace;
+
+  /* Type scale, ratio 1.25 on a 16px base. */
+  --text-xs: 0.8rem;
+  --text-sm: 0.9rem;
+  --text-base: 1rem;
+  --text-lg: 1.25rem;
+  --text-xl: 1.563rem;
+  --text-2xl: 1.953rem;
+  --text-3xl: 2.441rem;
+  --text-4xl: 3.052rem;
+  --text-5xl: 3.815rem;
 }
 
 body {
-  background: var(--background);
+  background: var(--ink);
   color: var(--foreground);
-  font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+  font-family: var(--font-sans);
+  line-height: 1.55;
+}
+
+/* Headlines use Archivo's width axis: slightly expanded, tight tracking. */
+.display {
+  font-stretch: 112%;
+  font-weight: 640;
+  letter-spacing: -0.02em;
+  line-height: 1.04;
+  text-wrap: balance;
 }
 
 :focus-visible {
   outline: 2px solid var(--accent);
-  outline-offset: 2px;
+  outline-offset: 3px;
+  border-radius: 2px;
+}
+
+::selection {
+  background: var(--accent);
+  color: var(--accent-foreground);
+}
+
+/*
+ * Quiet lattice texture for app and sign-in screens: two offset dot grids make the
+ * skewed point lattice used in the landing hero.
+ */
+.lattice-texture {
+  background-image:
+    radial-gradient(circle, rgb(157 176 201 / 0.16) 1px, transparent 1.5px),
+    radial-gradient(circle, rgb(157 176 201 / 0.16) 1px, transparent 1.5px);
+  background-size: 44px 76px;
+  background-position:
+    0 0,
+    22px 38px;
 }
