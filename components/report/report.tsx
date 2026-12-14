@@ -44,15 +44,63 @@ const TH = "border-b border-foreground py-1.5 pr-3 text-left align-bottom text-x
 const TD = "border-b border-line py-1.5 pr-3 align-top";
 const regionName = (region: string) => (region === GLOBAL_REGION ? "All regions" : region);
 
-function Section({ id, title, children }: { id: string; title: string; children: React.ReactNode }) {
+/**
+ * How a section meets the printed page. "page" starts a new page. "together" follows
+ * the section before it and moves to the next page whole if it does not fit. "flow"
+ * follows on and may break between its blocks.
+ */
+type SectionFlow = "page" | "together" | "flow";
+const SECTION_FLOW: Record<SectionFlow, string> = {
+  page: "starts-page",
+  together: "keep-together",
+  flow: "",
+};
+
+function Section({
+  id,
+  title,
+  flow = "flow",
+  children,
+}: {
+  id: string;
+  title: string;
+  flow?: SectionFlow;
+  children: React.ReactNode;
+}) {
   return (
-    <section aria-labelledby={id} className="report-section flex flex-col gap-4">
+    <section
+      aria-labelledby={id}
+      className={`report-section flex flex-col gap-4 ${SECTION_FLOW[flow]}`}
+    >
       <h2 id={id} className="display border-b-2 border-foreground pb-2 text-xl">
         {title}
       </h2>
       {children}
     </section>
   );
+}
+
+/**
+ * Table rows grouped so a page break never strands one row. Up to three rows stay
+ * whole; a longer table keeps its first two and last two rows together and may break
+ * between the rest.
+ */
+function Rows({ children }: { children: React.ReactElement[] }) {
+  if (children.length <= 3) return <tbody className="keep-together">{children}</tbody>;
+  return (
+    <>
+      <tbody className="keep-together">{children.slice(0, 2)}</tbody>
+      {children.length > 4 && <tbody>{children.slice(2, -2)}</tbody>}
+      <tbody className="keep-together">{children.slice(-2)}</tbody>
+    </>
+  );
+}
+
+/** A long identifier that may wrap after a slash, colon or dot before it breaks mid-word. */
+function Breakable({ text }: { text: string }) {
+  const parts = text.split(/(?<=[/:.])(?=[^/:.])/);
+  // Bare text and <wbr> only, so the name stays one run of text for search and copy.
+  return parts.flatMap((part, i) => (i > 0 ? [<wbr key={i} />, part] : [part]));
 }
 
 /** A link whose address is also printed, since paper cannot be clicked. */
@@ -92,7 +140,7 @@ export function Report({ scan, marking }: { scan: ScanState; marking: string }) 
         <style>{`@page { @top-center { content: "${marking}"; font: 700 9pt system-ui, sans-serif; color: #111a28; } @bottom-center { content: "${marking}"; font: 700 9pt system-ui, sans-serif; color: #111a28; } }`}</style>
       )}
 
-      <section aria-labelledby="report-title" className="report-section flex min-h-[220mm] flex-col gap-10">
+      <section aria-labelledby="report-title" className="report-section starts-page flex min-h-[220mm] flex-col gap-10">
         {marking && <p className="text-center text-sm font-bold print:hidden">{marking}</p>}
         <p className="display flex items-center gap-3 text-2xl">
           <LatticeMark size={34} />
@@ -133,7 +181,7 @@ export function Report({ scan, marking }: { scan: ScanState; marking: string }) 
         </dl>
       </section>
 
-      <Section id="summary" title="Executive summary">
+      <Section id="summary" title="Executive summary" flow="page">
         <SummaryOverview summary={summary} counts={counts} />
         <ul className="flex max-w-2xl list-disc flex-col gap-2 pl-5">
           {summarySentences(summary).map((sentence) => (
@@ -159,7 +207,7 @@ export function Report({ scan, marking }: { scan: ScanState; marking: string }) 
         <p className="max-w-2xl text-sm text-muted">{ism}</p>
       </Section>
 
-      <Section id="why" title="Why this matters">
+      <Section id="why" title="Why this matters" flow="together">
         <div className="flex max-w-2xl flex-col gap-3">
           <p>
             A large enough quantum computer would break the public-key algorithms that protect
@@ -278,10 +326,10 @@ export function Report({ scan, marking }: { scan: ScanState; marking: string }) 
                 <th scope="col" className={`${TH} w-16`}>Priority</th>
                 <th scope="col" className={TH}>What to do</th>
                 <th scope="col" className={`${TH} w-16 text-right`}>Assets</th>
-                <th scope="col" className={`${TH} w-40`}>Services</th>
+                <th scope="col" className={`${TH} w-48`}>Services</th>
               </tr>
             </thead>
-            <tbody>
+            <Rows>
               {actions.map((action) => (
                 <tr key={`${action.priority}|${action.action}`}>
                   <td className={TD}><PriorityBadge priority={action.priority} /></td>
@@ -290,38 +338,54 @@ export function Report({ scan, marking }: { scan: ScanState; marking: string }) 
                   <td className={TD}>{action.services.map((s) => SERVICE_LABELS[s]).join(", ")}</td>
                 </tr>
               ))}
-            </tbody>
+            </Rows>
           </table>
         )}
       </Section>
 
-      <Section id="findings" title="Findings by service">
-        <p className="max-w-2xl text-sm">
+      <Section id="findings" title="Findings by service" flow="page">
+        <p className="keep-with-next max-w-2xl text-sm">
           Every asset that needs work, at priority 1 to 3. Assets at priority 4 are in the
           appendix.
         </p>
         {groups.length === 0 && <p>No asset in this scan needs work.</p>}
         {groups.map((group) => (
           <div key={group.service} className="flex flex-col gap-2">
-            <h3 className="font-semibold">
+            <h3 id={`findings-${group.service}`} className="font-semibold print:sr-only">
               {SERVICE_LABELS[group.service]}{" "}
               <span className="font-normal text-muted">({group.findings.length})</span>
             </h3>
-            <table className="table-fixed text-sm">
+            <table aria-labelledby={`findings-${group.service}`} className="table-fixed text-sm">
+              <colgroup>
+                <col className="w-[8%]" />
+                <col className="w-[25%]" />
+                <col className="w-[23%]" />
+                <col />
+              </colgroup>
               <thead>
+                {/* In print the service name sits in the table header, so it repeats when a
+                    long group runs on to another page. The heading above carries it on screen. */}
+                <tr aria-hidden="true" className="hidden print:table-row">
+                  <th colSpan={4} className="pb-1 text-left text-base font-semibold">
+                    {SERVICE_LABELS[group.service]}{" "}
+                    <span className="font-normal text-muted">({group.findings.length})</span>
+                  </th>
+                </tr>
                 <tr>
-                  <th scope="col" className={`${TH} w-[9%]`}>Priority</th>
-                  <th scope="col" className={`${TH} w-[30%]`}>Resource</th>
-                  <th scope="col" className={`${TH} w-[24%]`}>Found</th>
+                  <th scope="col" className={TH}>Priority</th>
+                  <th scope="col" className={TH}>Resource</th>
+                  <th scope="col" className={TH}>Found</th>
                   <th scope="col" className={TH}>What to do, and why</th>
                 </tr>
               </thead>
-              <tbody>
+              <Rows>
                 {group.findings.map(({ finding, assessment }) => (
                   <tr key={finding.findingId}>
                     <td className={TD}><PriorityBadge priority={assessment.priority} /></td>
                     <td className={TD}>
-                      <span className="font-mono text-xs break-words">{finding.resourceName}</span>
+                      <span className="font-mono text-xs wrap-anywhere">
+                        <Breakable text={finding.resourceName} />
+                      </span>
                       <br />
                       <span className="text-xs text-muted">
                         {regionName(finding.region)}
@@ -344,13 +408,13 @@ export function Report({ scan, marking }: { scan: ScanState; marking: string }) 
                     </td>
                   </tr>
                 ))}
-              </tbody>
+              </Rows>
             </table>
           </div>
         ))}
       </Section>
 
-      <Section id="coverage" title="Coverage and limits">
+      <Section id="coverage" title="Coverage and limits" flow="together">
         <div className="flex max-w-2xl flex-col gap-3">
           <p>
             Anything listed here was not read, so it is missing from the figures in this report.
@@ -397,7 +461,7 @@ export function Report({ scan, marking }: { scan: ScanState; marking: string }) 
         </div>
       </Section>
 
-      <Section id="method" title="Method">
+      <Section id="method" title="Method" flow="together">
         <div className="flex max-w-2xl flex-col gap-3">
           <p>
             The scan used a read-only role in the account, limited to list, describe, get and
@@ -434,7 +498,7 @@ export function Report({ scan, marking }: { scan: ScanState; marking: string }) 
         </table>
       </Section>
 
-      <Section id="appendix" title="Appendix: inventory">
+      <Section id="appendix" title="Appendix: inventory" flow="page">
         <p className="text-sm">
           Every asset the scan recorded ({inventory.length}), most urgent first. The same
           inventory is available as a CycloneDX CBOM and an Excel workbook.
@@ -449,7 +513,7 @@ export function Report({ scan, marking }: { scan: ScanState; marking: string }) 
               <th scope="col" className={`${TH} w-[19%]`}>Quantum status</th>
             </tr>
           </thead>
-          <tbody>
+          <Rows>
             {inventory.map(({ finding, assessment }) => (
               <tr key={finding.findingId}>
                 <td className={`${TD} font-mono`}>{assessment.priority}</td>
@@ -461,16 +525,18 @@ export function Report({ scan, marking }: { scan: ScanState; marking: string }) 
                 <td className={TD}>
                   {finding.resourceName}
                   <br />
-                  <span className="font-mono break-all text-muted">{finding.resourceArn}</span>
+                  <span className="font-mono wrap-anywhere text-muted">
+                    <Breakable text={finding.resourceArn} />
+                  </span>
                 </td>
-                <td className={`${TD} font-mono break-all`}>{assetName(finding)}</td>
+                <td className={`${TD} font-mono wrap-anywhere`}>{assetName(finding)}</td>
                 <td className={TD}>
                   <span aria-hidden="true">{STATUS_DISPLAY[assessment.quantumStatus].glyph} </span>
                   {STATUS_DISPLAY[assessment.quantumStatus].label}
                 </td>
               </tr>
             ))}
-          </tbody>
+          </Rows>
         </table>
       </Section>
     </article>
