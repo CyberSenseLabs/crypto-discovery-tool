@@ -4,7 +4,7 @@ A web application that reads cryptographic settings from an AWS account through 
 read-only cross-account role and produces a post-quantum readiness dashboard, a
 printable report, and a CycloneDX cryptographic bill of materials (JSON and Excel).
 
-Status: milestones M0 to M5 (sign-in, design system, AWS connection, scanning, rules and dashboard). Exports and the printable report are not built yet. See `BUILD_SPEC.md` for the build specification and
+Status: milestones M0 to M6 (sign-in, design system, AWS connection, scanning, rules, dashboard and exports). The printable report is not built yet. See `BUILD_SPEC.md` for the build specification and
 `CLAUDE.md` for the rules Claude Code follows in this repository.
 
 ## How access works
@@ -52,6 +52,24 @@ dashboard says so.
 The readiness headline is defined once in `lib/readiness.ts`: the percentage of
 in-transit endpoints (load balancer listeners, CloudFront distributions, API Gateway
 domains, VPN tunnels, Transfer Family servers) that offer post-quantum key exchange.
+
+## Exports
+
+Both exports are built in the browser from the scan held in the tab. Nothing is
+uploaded and the server never sees them.
+
+- **CycloneDX JSON** (`lib/cbom/build.ts`): a CycloneDX 1.6 CBOM with one
+  `cryptographic-asset` component per distinct asset. Each distinct algorithm is one
+  component, and resources that simply use it (an encrypted bucket, for example) are
+  its occurrences. KMS keys, certificates and protocol endpoints are components of
+  their own. The assessment travels with each asset as `lattice:` properties. The
+  file is checked against the bundled schema (`lib/cbom/schema/`) before download,
+  and the SHA-256 of the downloaded bytes is shown beside the button.
+- **Excel** (`lib/export/xlsx.ts`): built from the CBOM object and nothing else.
+  Sheets: Cover, Algorithms, Keys, Certificates, Protocols, Coverage.
+
+Files are named `<account>_cbom_<YYYYMMDD>_v<version>` with `.cdx.json` or `.xlsx`,
+where the version is the tool version in `lib/version.ts`.
 
 ## Development
 

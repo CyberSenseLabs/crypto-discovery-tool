@@ -1,6 +1,7 @@
 "use client";
 
 import { useRef, useState } from "react";
+import { ExportPanel } from "@/components/results/export-panel";
 import {
   FindingsTable,
   NO_FILTERS,
@@ -112,6 +113,8 @@ export function Dashboard({ scan }: { scan: ScanState }) {
           )}
         </div>
       </div>
+
+      <ExportPanel scan={scan} />
 
       <Section title="Assets by quantum status">
         <div className="grid gap-8 lg:grid-cols-2">
