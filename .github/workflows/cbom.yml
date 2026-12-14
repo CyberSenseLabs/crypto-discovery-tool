@@ -1,0 +1,35 @@
+name: CBOM scan
+
+# Builds a CycloneDX Cryptography Bill of Materials (CBOM) from the source with
+# OWASP cdxgen and uploads it as the "CBOM" workflow artifact. Read-only: it
+# scans the checked-out code only and never touches AWS.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  cbom:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      # Installed dependencies let cdxgen resolve the crypto libraries in use.
+      - run: npm ci --ignore-scripts
+      - name: Generate CBOM
+        env:
+          FETCH_LICENSE: "false"
+        run: npx --yes --package @cdxgen/cdxgen@13.9.0 cbom -o cbom.json .
+      - uses: actions/upload-artifact@v7
+        with:
+          name: CBOM
+          path: cbom.json
+          if-no-files-found: error
