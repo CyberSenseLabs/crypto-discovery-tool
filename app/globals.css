@@ -164,14 +164,25 @@ body {
   .lattice-texture {
     background-image: none;
   }
-  .report {
+  /* Body text prints at 10pt, and every rem-based size and space scales with it. */
+  html {
     font-size: 10pt;
+  }
+  .report {
     /* Keep status colours and bar fills when printing. */
     print-color-adjust: exact;
     -webkit-print-color-adjust: exact;
   }
+  /*
+   * Sections follow one another down the page. Only the cover, the executive summary,
+   * the findings and the appendix start a new page; the rest fill the space left.
+   */
   .report-section {
+    margin-top: 3rem;
+  }
+  .report-section.starts-page {
     break-before: page;
+    margin-top: 0;
   }
   .report-section:first-child {
     break-before: auto;
@@ -186,9 +197,15 @@ body {
   .report .keep-together {
     break-inside: avoid;
   }
+  /* A heading or lead-in never sits alone at the foot of a page. */
   .report h2,
-  .report h3 {
+  .report h3,
+  .report .keep-with-next {
     break-after: avoid;
+  }
+  .report p {
+    orphans: 3;
+    widows: 3;
   }
   .report a {
     color: inherit;
