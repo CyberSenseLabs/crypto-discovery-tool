@@ -173,11 +173,16 @@ body {
     print-color-adjust: exact;
     -webkit-print-color-adjust: exact;
   }
-  /* The cover and every top-level section start a new page. */
+  /*
+   * The cover and every top-level section start a new page. Each break rule is also
+   * given in its older page-break form, which Safari follows more reliably.
+   */
   .report-section {
+    page-break-before: always;
     break-before: page;
   }
   .report-section:first-of-type {
+    page-break-before: auto;
     break-before: auto;
   }
   /* Tables repeat their header on each page and never split inside a row. */
@@ -188,12 +193,14 @@ body {
   .report li,
   .report figure,
   .report .keep-together {
+    page-break-inside: avoid;
     break-inside: avoid;
   }
   /* A heading or lead-in never sits alone at the foot of a page. */
   .report h2,
   .report h3,
   .report .keep-with-next {
+    page-break-after: avoid;
     break-after: avoid;
   }
   .report p {
