@@ -1,0 +1,98 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 980 560" role="img" aria-labelledby="t d" font-family="system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13" fill="#111a28">
+  <title id="t">Solution architecture</title>
+  <desc id="d">The browser calls a Vercel function. The function checks the Clerk session, becomes the tool's own AWS role through Vercel OIDC, assumes the read-only role in the account being scanned with the user's external ID, reads settings, and streams findings back to the browser, which builds every output.</desc>
+  <defs>
+    <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#111a28"/></marker>
+  </defs>
+  <rect width="980" height="560" fill="#ffffff"/>
+
+  <!-- Browser -->
+  <rect x="20" y="50" width="210" height="330" rx="6" fill="#f4f6f9" stroke="#4b5a70"/>
+  <text x="36" y="76" font-weight="700" font-size="15">User's browser</text>
+  <text x="36" y="104">Signed in with Clerk</text>
+  <text x="36" y="136" font-weight="600">Holds scan results</text>
+  <text x="36" y="154">in memory, in one tab</text>
+  <text x="36" y="186" font-weight="600">Builds every output</text>
+  <text x="36" y="204">Dashboard</text>
+  <text x="36" y="222">Printable report</text>
+  <text x="36" y="240">CycloneDX CBOM (JSON)</text>
+  <text x="36" y="258">Excel workbook</text>
+  <text x="36" y="296" fill="#4b5a70">Nothing is uploaded.</text>
+  <text x="36" y="314" fill="#4b5a70">Closing the tab discards</text>
+  <text x="36" y="332" fill="#4b5a70">the results.</text>
+
+  <!-- Vercel -->
+  <rect x="330" y="50" width="300" height="330" rx="6" fill="#f4f6f9" stroke="#4b5a70"/>
+  <text x="346" y="76" font-weight="700" font-size="15">Vercel function (Sydney)</text>
+  <g fill="#ffffff" stroke="#c9d1dc">
+    <rect x="346" y="92" width="268" height="44" rx="4"/>
+    <rect x="346" y="146" width="268" height="44" rx="4"/>
+    <rect x="346" y="200" width="268" height="44" rx="4"/>
+    <rect x="346" y="254" width="268" height="44" rx="4"/>
+    <rect x="346" y="308" width="268" height="44" rx="4"/>
+  </g>
+  <text x="358" y="111" font-weight="600">Session check</text>
+  <text x="358" y="128" fill="#4b5a70">proxy.ts, then again in every API route</text>
+  <text x="358" y="165" font-weight="600">AWS session</text>
+  <text x="358" y="182" fill="#4b5a70">OIDC, then assume role with external ID</text>
+  <text x="358" y="219" font-weight="600">Read-only guard</text>
+  <text x="358" y="236" fill="#4b5a70">only List, Describe, Get, Lookup</text>
+  <text x="358" y="273" font-weight="600">Collectors and CloudTrail reader</text>
+  <text x="358" y="290" fill="#4b5a70">one request per region</text>
+  <text x="358" y="327" font-weight="600">Rules engine</text>
+  <text x="358" y="344" fill="#4b5a70">status and priority for each finding</text>
+  <text x="346" y="372" fill="#4b5a70" font-size="12">No database. Findings are not stored or logged.</text>
+
+  <!-- Clerk -->
+  <rect x="330" y="440" width="300" height="96" rx="6" fill="#f4f6f9" stroke="#4b5a70"/>
+  <text x="346" y="466" font-weight="700" font-size="15">Clerk</text>
+  <text x="346" y="488">Sign-in and sessions</text>
+  <text x="346" y="506">Private metadata per user: external ID,</text>
+  <text x="346" y="522">role ARN, daily scan count</text>
+
+  <!-- Tool account -->
+  <rect x="730" y="50" width="230" height="130" rx="6" fill="#f4f6f9" stroke="#4b5a70"/>
+  <text x="746" y="76" font-weight="700" font-size="15">AWS tool account</text>
+  <text x="746" y="100">OIDC provider for Vercel</text>
+  <text x="746" y="124" font-weight="600">Role CryptoDiscoveryTool</text>
+  <text x="746" y="142" fill="#4b5a70">production deployments only;</text>
+  <text x="746" y="158" fill="#4b5a70">may only assume the role below</text>
+
+  <!-- Customer account -->
+  <rect x="730" y="250" width="230" height="286" rx="6" fill="#f4f6f9" stroke="#4b5a70"/>
+  <text x="746" y="276" font-weight="700" font-size="15">AWS account being scanned</text>
+  <text x="746" y="302" font-weight="600">Role CryptoDiscoveryReadOnly</text>
+  <text x="746" y="320" fill="#4b5a70">trusts the tool role, and only</text>
+  <text x="746" y="336" fill="#4b5a70">with this user's external ID</text>
+  <text x="746" y="368" font-weight="600">Settings read</text>
+  <text x="746" y="386">KMS, ACM, Private CA</text>
+  <text x="746" y="404">Load balancers, CloudFront</text>
+  <text x="746" y="422">API Gateway, Site-to-Site VPN</text>
+  <text x="746" y="440">RDS and Aurora, S3</text>
+  <text x="746" y="458">Transfer Family, CloudTrail</text>
+  <text x="746" y="496" fill="#4b5a70">No key material, secrets or</text>
+  <text x="746" y="512" fill="#4b5a70">stored data are read.</text>
+
+  <!-- Arrows -->
+  <g stroke="#111a28" stroke-width="1.5" fill="none" marker-end="url(#a)">
+    <path d="M230 150H328"/>
+    <path d="M330 290H232"/>
+    <path d="M480 380V438"/>
+    <path d="M630 120H728"/>
+    <path d="M845 180V248"/>
+    <path d="M630 276H728"/>
+  </g>
+  <g font-size="12">
+    <text x="238" y="126">1 Scan request,</text>
+    <text x="238" y="142">one per region</text>
+    <text x="238" y="310">6 Findings,</text>
+    <text x="238" y="326">streamed</text>
+    <text x="490" y="406">2 Who is this? Read external ID</text>
+    <text x="638" y="96">3 OIDC token</text>
+    <text x="638" y="112">for tool role</text>
+    <text x="853" y="210">4 Assume role</text>
+    <text x="853" y="226">with external ID</text>
+    <text x="638" y="252">5 Read-only</text>
+    <text x="638" y="268">API calls</text>
+  </g>
+</svg>
