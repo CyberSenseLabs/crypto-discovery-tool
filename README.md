@@ -15,9 +15,13 @@ follows in this repository.
 | --- | --- | --- |
 | Solution architecture | [docs/solution-architecture.md](docs/solution-architecture.md) | [PDF](docs/solution-architecture.pdf) |
 | User manual | [docs/user-manual.md](docs/user-manual.md) | [PDF](docs/user-manual.pdf) |
+| Example readiness report (demonstration data) | | [PDF](docs/example-report.pdf) |
 
 The PDFs are built from the Markdown files with `npm run docs:pdf`. Rebuild them
 whenever a Markdown file changes.
+
+The example report is the `/report` page printed from the built-in example scan of
+the made-up account `123456789012`. Print it again when the report changes.
 
 ## Architecture in brief
 
