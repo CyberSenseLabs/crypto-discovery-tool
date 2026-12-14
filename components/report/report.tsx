@@ -1,3 +1,4 @@
+import { PolicyCountList, PolicyStatusLabel } from "@/components/results/policy-status";
 import { PriorityBadge } from "@/components/results/priority-badge";
 import { ReadinessDial } from "@/components/results/readiness-dial";
 import { StatusBar, StatusCountList } from "@/components/results/status-bar";
@@ -5,6 +6,7 @@ import { GAP_REASONS } from "@/components/scan-grid";
 import { SummaryOverview } from "@/components/report/summary-overview";
 import { AlgorithmChip } from "@/components/ui/algorithm-chip";
 import { LatticeMark } from "@/components/ui/lattice-mark";
+import { POLICY_STATUS_DISPLAY, policyCounts } from "@/lib/policy-status";
 import { STATUS_DISPLAY } from "@/lib/quantum-status";
 import {
   ISM_SOURCE,
@@ -277,6 +279,11 @@ export function Report({ scan, marking }: { scan: ScanState; marking: string }) 
         </div>
 
         <div className="keep-together flex flex-col gap-3">
+          <h3 className="font-semibold">All assets against the ISM</h3>
+          <PolicyCountList counts={policyCounts(scan.findings)} />
+        </div>
+
+        <div className="keep-together flex flex-col gap-3">
           <h3 className="font-semibold">Key exchange your callers used</h3>
           {exchange.total === 0 ? (
             <p className="text-sm text-muted">
@@ -399,6 +406,8 @@ export function Report({ scan, marking }: { scan: ScanState; marking: string }) 
                         {STATUS_DISPLAY[assessment.quantumStatus].label}
                         {CLASSICAL[assessment.classicalStatus] &&
                           `. ${CLASSICAL[assessment.classicalStatus]}`}
+                        <br />
+                        <PolicyStatusLabel status={assessment.policyStatus} />
                       </span>
                     </td>
                     <td className={TD}>
@@ -533,6 +542,10 @@ export function Report({ scan, marking }: { scan: ScanState; marking: string }) 
                 <td className={TD}>
                   <span aria-hidden="true">{STATUS_DISPLAY[assessment.quantumStatus].glyph} </span>
                   {STATUS_DISPLAY[assessment.quantumStatus].label}
+                  <br />
+                  <span className="text-muted">
+                    {POLICY_STATUS_DISPLAY[assessment.policyStatus].label}
+                  </span>
                 </td>
               </tr>
             ))}

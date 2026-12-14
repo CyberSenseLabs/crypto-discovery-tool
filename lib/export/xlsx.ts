@@ -20,6 +20,12 @@ const CLASSICAL_LABEL: Record<string, string> = {
   weak: "Weak today",
   deprecated: "Broken or deprecated today",
 };
+const POLICY_LABEL: Record<string, string> = {
+  not_approved: "Not ISM-approved today",
+  approved_until_2030: "ISM-approved until 2030",
+  meets_target: "Meets the ISM 2030 target",
+  not_assessed: "Not assessed against the ISM",
+};
 const GAP_LABEL: Record<string, string> = {
   access_denied: "Access denied",
   throttled: "Rate limited by AWS",
@@ -117,6 +123,7 @@ function algorithmSheet(bom: Cbom): SheetSpec {
 const ASSESSMENT_COLUMNS = [
   { header: "Quantum status", width: 28 },
   { header: "Classical status", width: 26 },
+  { header: "ISM status", width: 28 },
   { header: "What to do", width: 60, wrap: true },
   { header: "Why", width: 60, wrap: true },
   { header: "Rule", width: 34 },
@@ -126,6 +133,7 @@ const ASSESSMENT_COLUMNS = [
 const assessmentCells = (get: (name: string) => string): Cell[] => [
   status(get("quantumStatus")),
   CLASSICAL_LABEL[get("classicalStatus")] ?? get("classicalStatus"),
+  POLICY_LABEL[get("policyStatus")] ?? get("policyStatus"),
   get("recommendedAction"),
   get("rationale"),
   get("ruleId"),

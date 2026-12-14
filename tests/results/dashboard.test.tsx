@@ -131,6 +131,18 @@ describe("dashboard from the example scan", () => {
     expect(rows()).toBe(total);
   });
 
+  test("shows where assets stand against the ISM and filters the table by it", () => {
+    render(<Dashboard scan={scan} />);
+    expect(screen.getByRole("heading", { name: "Assets against the ISM" })).toBeDefined();
+    const notApproved = scan.findings.filter((f) => f.assessment.policyStatus === "not_approved").length;
+    expect(notApproved).toBeGreaterThan(0);
+
+    fireEvent.change(screen.getByLabelText("ISM status"), { target: { value: "not_approved" } });
+    expect(screen.getByText(`${notApproved} of ${scan.findings.length} assets`)).toBeDefined();
+    const table = screen.getAllByRole("table").at(-1)!;
+    expect(within(table).getAllByText("Not ISM-approved today").length).toBe(notApproved);
+  });
+
   test("a priority action filters the table to that priority", () => {
     render(<Dashboard scan={scan} />);
     const p1 = scan.findings.filter((f) => f.assessment.priority === 1).length;

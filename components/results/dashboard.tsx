@@ -7,10 +7,12 @@ import {
   NO_FILTERS,
   type FindingFilters,
 } from "@/components/results/findings-table";
+import { PolicyCountList } from "@/components/results/policy-status";
 import { PriorityBadge } from "@/components/results/priority-badge";
 import { ReadinessDial } from "@/components/results/readiness-dial";
 import { StatusBar, StatusCountList } from "@/components/results/status-bar";
 import { GAP_REASONS } from "@/components/scan-grid";
+import { policyCounts } from "@/lib/policy-status";
 import { readiness } from "@/lib/readiness";
 import {
   SERVICE_LABELS,
@@ -143,6 +145,13 @@ export function Dashboard({ scan }: { scan: ScanState }) {
             </tbody>
           </table>
         </div>
+      </Section>
+
+      <Section
+        title="Assets against the ISM"
+        note="Where each asset stands against the ASD Information Security Manual, Guidelines for cryptography. Use the ISM status filter in the findings table to list them."
+      >
+        <PolicyCountList counts={policyCounts(scan.findings)} />
       </Section>
 
       <Section

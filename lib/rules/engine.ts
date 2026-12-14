@@ -1,6 +1,12 @@
 import { parse } from "yaml";
 import { z } from "zod";
-import { QUANTUM_STATUS_VALUES, type Assessment, type Finding } from "@/lib/models";
+import {
+  POLICY_STATUS_VALUES,
+  QUANTUM_STATUS_VALUES,
+  type Assessment,
+  type Finding,
+  type PolicyStatus,
+} from "@/lib/models";
 
 /** The rules engine (BUILD_SPEC section 8). Pure: no file or network access. */
 
@@ -22,6 +28,7 @@ const Match = z
 
 const Priority = z.union([z.literal(1), z.literal(2), z.literal(3), z.literal(4)]);
 const ClassicalStatus = z.enum(["ok", "weak", "deprecated"]);
+const PolicyStatusValue = z.enum(POLICY_STATUS_VALUES);
 
 const QuantumRule = z
   .object({
@@ -35,7 +42,7 @@ const QuantumRule = z
           Priority,
           z.object({ internet: Priority, internal: Priority, unknown: Priority }).strict(),
         ]),
-        policyStatus: z.string().optional(),
+        policyStatus: PolicyStatusValue.optional(),
         rationale: z.string(),
         recommendedAction: z.string(),
       })
@@ -50,6 +57,7 @@ const ClassicalRule = z
     assess: z
       .object({
         classicalStatus: ClassicalStatus,
+        policyStatus: PolicyStatusValue.optional(),
         priority: Priority.optional(),
         rationale: z.string().optional(),
         recommendedAction: z.string().optional(),
@@ -157,6 +165,21 @@ export function assess(finding: Finding, rules: Rules): Assessment {
       ? classical.assess.classicalStatus
       : fromQuantum;
 
+  // The worse of the two policy statuses stands: a post-quantum endpoint that also
+  // accepts an unapproved protocol is not approved as configured.
+  const severity: Record<PolicyStatus, number> = {
+    meets_target: 0,
+    not_assessed: 1,
+    approved_until_2030: 2,
+    not_approved: 3,
+  };
+  const fromQuantumPolicy = quantum.assess.policyStatus ?? "not_assessed";
+  const fromClassicalPolicy = classical.assess.policyStatus;
+  const policyStatus =
+    fromClassicalPolicy && severity[fromClassicalPolicy] > severity[fromQuantumPolicy]
+      ? fromClassicalPolicy
+      : fromQuantumPolicy;
+
   const flagged = classical.assess.classicalStatus !== "ok";
   const join = (first: string, second: string | undefined) =>
     flagged && second ? `${second} ${first}` : first;
@@ -164,7 +187,7 @@ export function assess(finding: Finding, rules: Rules): Assessment {
   return {
     quantumStatus: quantum.assess.quantumStatus,
     classicalStatus,
-    policyStatus: quantum.assess.policyStatus ?? "not_assessed",
+    policyStatus,
     priority,
     rationale: join(quantum.assess.rationale, classical.assess.rationale),
     recommendedAction: join(quantum.assess.recommendedAction, classical.assess.recommendedAction),

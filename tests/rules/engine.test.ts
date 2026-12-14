@@ -44,17 +44,41 @@ type Expected = Partial<Assessment>;
 
 // One fixture per rule. A rule with no fixture here fails the coverage test below.
 const QUANTUM: Record<string, [Finding, Expected]> = {
-  "pq-ml-kem": [
+  "pq-ml-kem-1024": [
+    finding({ algorithm: "ML-KEM", parameter: "1024", purpose: "key_exchange" }),
+    { quantumStatus: "pq", priority: 4, policyStatus: "meets_target" },
+  ],
+  "pq-ml-kem-768": [
     finding({ algorithm: "ML-KEM", parameter: "768", purpose: "key_exchange" }),
-    { quantumStatus: "pq", priority: 4, policyStatus: "review_parameter_set" },
+    { quantumStatus: "pq", priority: 4, policyStatus: "approved_until_2030" },
+  ],
+  "pq-ml-kem-512": [
+    finding({ algorithm: "ML-KEM", parameter: "512", purpose: "key_exchange" }),
+    { quantumStatus: "pq", priority: 2, policyStatus: "not_approved" },
+  ],
+  "pq-ml-kem": [
+    finding({ algorithm: "ML-KEM", parameter: null, purpose: "key_exchange" }),
+    { quantumStatus: "pq", priority: 3, policyStatus: "not_assessed" },
+  ],
+  "pq-ml-dsa-87": [
+    finding({ algorithm: "ML-DSA", parameter: "87" }),
+    { quantumStatus: "pq", priority: 4, policyStatus: "meets_target" },
+  ],
+  "pq-ml-dsa-65": [
+    finding({ algorithm: "ML-DSA", parameter: "65" }),
+    { quantumStatus: "pq", priority: 4, policyStatus: "approved_until_2030" },
+  ],
+  "pq-ml-dsa-44": [
+    finding({ algorithm: "ML-DSA", parameter: "44" }),
+    { quantumStatus: "pq", priority: 3, policyStatus: "not_approved" },
   ],
   "pq-ml-dsa": [
-    finding({ algorithm: "ML-DSA", parameter: "87" }),
-    { quantumStatus: "pq", priority: 4 },
+    finding({ algorithm: "ML-DSA", parameter: null }),
+    { quantumStatus: "pq", priority: 3, policyStatus: "not_assessed" },
   ],
   "hybrid-elb-policy": [
     endpoint("elbv2", { parameter: "ELBSecurityPolicy-TLS13-1-2-Res-PQ-2025-09" }),
-    { quantumStatus: "hybrid_pq", priority: 4 },
+    { quantumStatus: "hybrid_pq", priority: 4, policyStatus: "approved_until_2030" },
   ],
   "hybrid-apigateway-policy": [
     endpoint("apigateway", { parameter: "SecurityPolicy_TLS13_1_2_FIPS_PQ_2025_09" }),
@@ -64,9 +88,14 @@ const QUANTUM: Record<string, [Finding, Expected]> = {
     endpoint("cloudfront", { parameter: "TLSv1.2_2021", protocolVersion: "TLSv1.2" }),
     { quantumStatus: "hybrid_pq", priority: 4 },
   ],
+  "hybrid-vpn-ml-kem-512": [
+    // Method 35 alongside 37 is still flagged: the peer may negotiate ML-KEM-512.
+    endpoint("vpn", { algorithm: "DH", details: { additionalKeyExchanges: [35, 37] } }),
+    { quantumStatus: "hybrid_pq", priority: 2, policyStatus: "not_approved" },
+  ],
   "hybrid-vpn-additional-round": [
     endpoint("vpn", { algorithm: "DH", details: { additionalKeyExchanges: [36] } }),
-    { quantumStatus: "hybrid_pq", priority: 4 },
+    { quantumStatus: "hybrid_pq", priority: 4, policyStatus: "approved_until_2030" },
   ],
   "hybrid-transfer-ssh": [
     endpoint("transfer", { details: { sshKexs: ["mlkem768x25519-sha256", "curve25519-sha256"] } }),
@@ -260,6 +289,25 @@ describe("default rules", () => {
     }
   });
 
+  test("the worse ISM status of the two matching rules stands", () => {
+    // Hybrid until 2030, but TLS 1.2 is not approved today.
+    const listener = endpoint("elbv2", { ...hybridListener, details: { protocols: ["TLSv1.2", "TLSv1.3"] } });
+    expect(assess(listener, rules).policyStatus).toBe("not_approved");
+    // AES-256 meets the target and nothing classical is wrong with it.
+    const key = finding({ algorithm: "AES", parameter: "256", purpose: "encryption_at_rest" });
+    expect(assess(key, rules).policyStatus).toBe("meets_target");
+    // A classical algorithm on its own is approved until 2030.
+    expect(assess(finding({ algorithm: "RSA", parameter: "4096" }), rules).policyStatus).toBe("approved_until_2030");
+    expect(assess(finding({ algorithm: "RSA", parameter: "1024" }), rules).policyStatus).toBe("not_approved");
+  });
+
+  test("the recommended additional VPN method is 37, never 35", () => {
+    for (const rule of rules.quantum.filter((r) => r.match.service?.includes("vpn"))) {
+      expect(rule.assess.recommendedAction).toMatch(/method\s+37/);
+      expect(rule.assess.recommendedAction).not.toMatch(/method 36|36 or 37/);
+    }
+  });
+
   test("internet-facing classical key exchange outranks internal", () => {
     const policy = { parameter: "ELBSecurityPolicy-TLS13-1-2-2021-06" };
     expect(assess(endpoint("elbv2", { ...policy, exposure: "internet" }), rules).priority).toBe(1);
@@ -287,10 +335,11 @@ describe("rules file validation", () => {
   test("rejects unknown fields, statuses and priorities", () => {
     expect(() => parseRules(text.replace("quantumStatus: pq", "quantumStatus: safe"))).toThrow();
     expect(() => parseRules(text.replace("priority: 4", "priority: 5"))).toThrow();
+    expect(() => parseRules(text.replace("policyStatus: meets_target", "policyStatus: compliant"))).toThrow();
     expect(() => parseRules(text.replace("match: { algorithm: [ML-KEM] }", "match: { algorithim: [ML-KEM] }"))).toThrow();
   });
 
   test("rejects duplicate rule IDs", () => {
-    expect(() => parseRules(text.replace("id: pq-ml-dsa", "id: pq-ml-kem"))).toThrow(/unique/);
+    expect(() => parseRules(text.replace("id: pq-ml-dsa\n", "id: pq-ml-kem\n"))).toThrow(/unique/);
   });
 });

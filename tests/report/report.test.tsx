@@ -138,6 +138,16 @@ describe("report from the example scan", () => {
     expect(within(section).getByText("X25519MLKEM768")).toBeDefined();
   });
 
+  test("shows each asset's ISM status, with the totals", () => {
+    render(<Report scan={scan} marking="" />);
+    const section = screen.getByRole("region", { name: "Readiness at a glance" });
+    expect(within(section).getByRole("heading", { name: "All assets against the ISM" })).toBeDefined();
+    const findings = screen.getByRole("region", { name: "Findings by service" });
+    expect(within(findings).getAllByText("ISM-approved until 2030").length).toBeGreaterThan(0);
+    const appendix = screen.getByRole("region", { name: "Appendix: inventory" });
+    expect(within(appendix).getAllByText("Meets the ISM 2030 target").length).toBeGreaterThan(0);
+  });
+
   test("lists every priority action, not only the first five", () => {
     render(<Report scan={scan} marking="" />);
     const section = screen.getByRole("region", { name: "Priority actions" });

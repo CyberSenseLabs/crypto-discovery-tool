@@ -13,6 +13,10 @@
 #                      the finding's details matches (case-insensitive)
 #
 # Priority is a number 1 to 4, or a number per exposure.
+#
+# policyStatus says where the setting stands against the ISM Guidelines for
+# cryptography: meets_target, approved_until_2030, not_approved or not_assessed (the
+# default). A classical rule may set it too; the worse of the two stands.
 
 meta:
   version: "0.1.0"
@@ -25,23 +29,101 @@ meta:
 
 quantum:
   # --- Post-quantum algorithms on their own -------------------------------------
+  # ISM-1995: ML-KEM-768 or ML-KEM-1024, preferably 1024; 768 is not approved beyond
+  # 2030 and 512 is not approved. ISM-1991 says the same of ML-DSA-65, 87 and 44.
+  - id: pq-ml-kem-1024
+    match: { algorithm: [ML-KEM], parameter: ["1024"] }
+    assess:
+      quantumStatus: pq
+      priority: 4
+      policyStatus: meets_target
+      rationale: >-
+        ML-KEM-1024 (FIPS 203) is the parameter set the ISM prefers and keeps
+        approving beyond 2030 (ISM-1995).
+      recommendedAction: No change needed.
+
+  - id: pq-ml-kem-768
+    match: { algorithm: [ML-KEM], parameter: ["768"] }
+    assess:
+      quantumStatus: pq
+      priority: 4
+      policyStatus: approved_until_2030
+      rationale: >-
+        ML-KEM-768 is post-quantum, but the ISM approves it only until 2030 and
+        prefers ML-KEM-1024 (ISM-1995).
+      recommendedAction: >-
+        Use ML-KEM-1024 (key spec ML_KEM_1024) for new keys and replace this one
+        before the end of 2030.
+
+  - id: pq-ml-kem-512
+    match: { algorithm: [ML-KEM], parameter: ["512"] }
+    assess:
+      quantumStatus: pq
+      priority: 2
+      policyStatus: not_approved
+      rationale: >-
+        ML-KEM-512 is a post-quantum algorithm, but it is not a parameter set the ISM
+        approves (ISM-1995), so it does not count as compliant.
+      recommendedAction: Replace this key with ML-KEM-1024 (key spec ML_KEM_1024).
+
   - id: pq-ml-kem
     match: { algorithm: [ML-KEM] }
     assess:
       quantumStatus: pq
+      priority: 3
+      rationale: >-
+        ML-KEM is a post-quantum key encapsulation mechanism (FIPS 203), but the
+        rules do not recognise this parameter set.
+      recommendedAction: >-
+        Check the parameter set by hand. The ISM approves ML-KEM-768 until 2030 and
+        ML-KEM-1024 beyond it.
+
+  - id: pq-ml-dsa-87
+    match: { algorithm: [ML-DSA], parameter: ["87"] }
+    assess:
+      quantumStatus: pq
       priority: 4
-      policyStatus: review_parameter_set
-      rationale: ML-KEM is a post-quantum key encapsulation mechanism (FIPS 203).
-      recommendedAction: Confirm the parameter set meets your policy. No migration needed.
+      policyStatus: meets_target
+      rationale: >-
+        ML-DSA-87 (FIPS 204) is the parameter set the ISM prefers and keeps
+        approving beyond 2030 (ISM-1991).
+      recommendedAction: No change needed.
+
+  - id: pq-ml-dsa-65
+    match: { algorithm: [ML-DSA], parameter: ["65"] }
+    assess:
+      quantumStatus: pq
+      priority: 4
+      policyStatus: approved_until_2030
+      rationale: >-
+        ML-DSA-65 is post-quantum, but the ISM approves it only until 2030 and
+        prefers ML-DSA-87 (ISM-1991).
+      recommendedAction: >-
+        Use ML-DSA-87 (key spec ML_DSA_87) for new keys and replace this one before
+        the end of 2030.
+
+  - id: pq-ml-dsa-44
+    match: { algorithm: [ML-DSA], parameter: ["44"] }
+    assess:
+      quantumStatus: pq
+      priority: 3
+      policyStatus: not_approved
+      rationale: >-
+        ML-DSA-44 is a post-quantum algorithm, but it is not a parameter set the ISM
+        approves (ISM-1991), so it does not count as compliant.
+      recommendedAction: Replace this key with ML-DSA-87 (key spec ML_DSA_87).
 
   - id: pq-ml-dsa
     match: { algorithm: [ML-DSA] }
     assess:
       quantumStatus: pq
-      priority: 4
-      policyStatus: review_parameter_set
-      rationale: ML-DSA is a post-quantum signature algorithm (FIPS 204).
-      recommendedAction: Confirm the parameter set meets your policy. No migration needed.
+      priority: 3
+      rationale: >-
+        ML-DSA is a post-quantum signature algorithm (FIPS 204), but the rules do not
+        recognise this parameter set.
+      recommendedAction: >-
+        Check the parameter set by hand. The ISM approves ML-DSA-65 until 2030 and
+        ML-DSA-87 beyond it.
 
   # --- Endpoints that offer hybrid post-quantum key exchange --------------------
   - id: hybrid-elb-policy
@@ -49,10 +131,11 @@ quantum:
     assess:
       quantumStatus: hybrid_pq
       priority: 4
-      policyStatus: review_parameter_set
+      policyStatus: approved_until_2030
       rationale: >-
         This security policy offers hybrid ML-KEM key exchange (X25519MLKEM768,
-        SecP256r1MLKEM768, SecP384r1MLKEM1024) alongside classical groups.
+        SecP256r1MLKEM768, SecP384r1MLKEM1024) alongside classical groups. The ISM
+        approves ML-KEM-768 only until 2030 and prefers ML-KEM-1024.
       recommendedAction: >-
         No change needed. Check that clients negotiate a hybrid group; the load
         balancer connection log shows the key exchange used.
@@ -62,8 +145,11 @@ quantum:
     assess:
       quantumStatus: hybrid_pq
       priority: 4
-      policyStatus: review_parameter_set
-      rationale: This security policy offers hybrid ML-KEM key exchange for TLS 1.3.
+      policyStatus: approved_until_2030
+      rationale: >-
+        This security policy offers hybrid ML-KEM key exchange for TLS 1.3. AWS does
+        not document which ML-KEM parameter sets it offers; the ISM approves
+        ML-KEM-768 only until 2030 and prefers ML-KEM-1024.
       recommendedAction: No change needed. Check that clients negotiate a hybrid group.
 
   - id: hybrid-cloudfront
@@ -71,30 +157,51 @@ quantum:
     assess:
       quantumStatus: hybrid_pq
       priority: 4
-      policyStatus: review_parameter_set
+      policyStatus: approved_until_2030
       rationale: >-
         CloudFront offers hybrid ML-KEM key exchange (X25519MLKEM768,
-        SecP256r1MLKEM768) to TLS 1.3 viewers under every security policy. Viewers
-        on TLS 1.2 or older still use classical key exchange.
+        SecP256r1MLKEM768) to TLS 1.3 viewers. Viewers on TLS 1.2 or older still use
+        classical key exchange. Both groups use ML-KEM-768, which the ISM approves
+        only until 2030; CloudFront has no ML-KEM-1024 group.
       recommendedAction: >-
         No change needed for key exchange. Consider the TLSv1.3_2025 policy once all
         viewers support TLS 1.3.
+
+  # IKEv2 additional key exchange methods (IANA transform IDs): 35 is ML-KEM-512,
+  # 36 is ML-KEM-768 and 37 is ML-KEM-1024.
+  - id: hybrid-vpn-ml-kem-512
+    match:
+      service: [vpn]
+      purpose: [key_exchange]
+      details: { additionalKeyExchanges: "^35$" }
+    assess:
+      quantumStatus: hybrid_pq
+      priority: 2
+      policyStatus: not_approved
+      rationale: >-
+        The tunnel permits an additional key exchange round with method 35,
+        ML-KEM-512, which is not a parameter set the ISM approves (ISM-1995).
+      recommendedAction: >-
+        Remove method 35 from the tunnel's additional key exchanges and use method
+        37 (ML-KEM-1024).
 
   - id: hybrid-vpn-additional-round
     match:
       service: [vpn]
       purpose: [key_exchange]
-      details: { additionalKeyExchanges: "^(35|36|37)$" }
+      details: { additionalKeyExchanges: "^(36|37)$" }
     assess:
       quantumStatus: hybrid_pq
       priority: 4
-      policyStatus: review_parameter_set
+      policyStatus: approved_until_2030
       rationale: >-
         The tunnel permits an additional ML-KEM key exchange round (RFC 9370) after
-        the Diffie-Hellman exchange.
+        the Diffie-Hellman exchange. The ISM approves ML-KEM-768 (method 36) only
+        until 2030 and prefers ML-KEM-1024 (method 37).
       recommendedAction: >-
-        Check the round is marked required on both phases, so the tunnel cannot fall
-        back to Diffie-Hellman alone.
+        Use method 37 (ML-KEM-1024) alone for the additional round, and check the
+        round is marked required on both phases so the tunnel cannot fall back to
+        Diffie-Hellman alone.
 
   - id: hybrid-transfer-ssh
     match:
@@ -104,8 +211,10 @@ quantum:
     assess:
       quantumStatus: hybrid_pq
       priority: 4
-      policyStatus: review_parameter_set
-      rationale: The server's security policy offers hybrid ML-KEM SSH key exchange.
+      policyStatus: approved_until_2030
+      rationale: >-
+        The server's security policy offers hybrid ML-KEM SSH key exchange, including
+        ML-KEM-768 groups, which the ISM approves only until 2030.
       recommendedAction: No change needed. Check that SFTP clients support ML-KEM key exchange.
 
   - id: prestandard-transfer-kyber
@@ -115,6 +224,7 @@ quantum:
       details: { sshKexs: "kyber" }
     assess:
       quantumStatus: unknown
+      policyStatus: not_approved
       priority: 2
       rationale: >-
         The server's security policy offers Kyber, the pre-standard version of
@@ -126,18 +236,20 @@ quantum:
     match: { service: [vpn], purpose: [key_exchange] }
     assess:
       quantumStatus: vulnerable
+      policyStatus: approved_until_2030
       priority: 2
       rationale: >-
         The tunnel keys come from Diffie-Hellman alone. Traffic recorded today could
         be decrypted by a future quantum computer.
       recommendedAction: >-
-        Add an additional key exchange round using ML-KEM (method 36 or 37) on phase
-        1 and phase 2. The customer gateway must support RFC 9370.
+        Add a required additional key exchange round using ML-KEM-1024 (method 37)
+        on phase 1 and phase 2. The customer gateway must support RFC 9370.
 
   - id: classical-transfer-key-exchange
     match: { service: [transfer], purpose: [key_exchange] }
     assess:
       quantumStatus: vulnerable
+      policyStatus: approved_until_2030
       priority: { internet: 1, internal: 2, unknown: 2 }
       rationale: >-
         The server's security policy offers classical key exchange only. Transfers
@@ -148,6 +260,7 @@ quantum:
     match: { service: [elb-classic], purpose: [key_exchange] }
     assess:
       quantumStatus: vulnerable
+      policyStatus: approved_until_2030
       priority: { internet: 1, internal: 2, unknown: 2 }
       rationale: >-
         Classic Load Balancers have no security policy with post-quantum key
@@ -162,6 +275,7 @@ quantum:
     match: { assetType: [protocol], purpose: [key_exchange] }
     assess:
       quantumStatus: vulnerable
+      policyStatus: approved_until_2030
       priority: { internet: 1, internal: 2, unknown: 2 }
       rationale: >-
         This endpoint offers classical key exchange only. Traffic recorded today
@@ -174,6 +288,7 @@ quantum:
     match: { algorithm: [ECDH, DH], purpose: [key_exchange] }
     assess:
       quantumStatus: vulnerable
+      policyStatus: approved_until_2030
       priority: 2
       rationale: Elliptic-curve and finite-field key agreement are broken by Shor's algorithm.
       recommendedAction: Plan a move to ML-KEM for key establishment.
@@ -184,6 +299,7 @@ quantum:
       details: { keyUsage: "^ENCRYPT_DECRYPT$" }
     assess:
       quantumStatus: vulnerable
+      policyStatus: approved_until_2030
       priority: 2
       rationale: >-
         RSA encryption is broken by Shor's algorithm. Data encrypted to this key
@@ -195,6 +311,7 @@ quantum:
     match: { algorithm: [RSA, ECDSA, EdDSA, ECDH, DH, SM2] }
     assess:
       quantumStatus: vulnerable
+      policyStatus: approved_until_2030
       priority: 3
       rationale: >-
         RSA and elliptic-curve algorithms are broken by Shor's algorithm. A future
@@ -208,6 +325,7 @@ quantum:
     match: { algorithm: [AES], parameter: ["256"] }
     assess:
       quantumStatus: symmetric_ok
+      policyStatus: meets_target
       priority: 4
       rationale: AES-256 keeps an adequate security margin against quantum attack.
       recommendedAction: No change needed.
@@ -216,6 +334,7 @@ quantum:
     match: { algorithm: [AES], parameter: ["128", "192"] }
     assess:
       quantumStatus: symmetric_weak
+      policyStatus: approved_until_2030
       priority: 4
       rationale: AES with a key shorter than 256 bits is below the long-term bar.
       recommendedAction: Use AES-256 for new data.
@@ -224,6 +343,7 @@ quantum:
     match: { algorithm: [HMAC, SHA], parameter: [SHA-384, SHA-512] }
     assess:
       quantumStatus: symmetric_ok
+      policyStatus: meets_target
       priority: 4
       rationale: SHA-384 and SHA-512 keep an adequate security margin against quantum attack.
       recommendedAction: No change needed.
@@ -232,6 +352,7 @@ quantum:
     match: { algorithm: [HMAC, SHA], parameter: [SHA-224, SHA-256] }
     assess:
       quantumStatus: symmetric_weak
+      policyStatus: approved_until_2030
       priority: 4
       rationale: SHA-224 and SHA-256 are below the long-term bar.
       recommendedAction: Use SHA-384 or SHA-512 for new keys.
@@ -261,6 +382,7 @@ classical:
       details: { protocols: "^(SSLv2|SSLv3|TLSv1|TLSv1\\.0|TLSv1\\.1)$" }
     assess:
       classicalStatus: deprecated
+      policyStatus: not_approved
       priority: 1
       rationale: >-
         The endpoint still accepts TLS versions below 1.2, which are broken today.
@@ -274,6 +396,7 @@ classical:
     match: { protocolVersion: [SSLv2, SSLv3, TLSv1, TLSv1.0, TLSv1.1] }
     assess:
       classicalStatus: deprecated
+      policyStatus: not_approved
       priority: 1
       rationale: >-
         The endpoint still accepts TLS versions below 1.2, which are broken today.
@@ -288,6 +411,7 @@ classical:
       details: { ciphers: "3DES|DES-CBC3|RC4|MD5|-SHA$" }
     assess:
       classicalStatus: deprecated
+      policyStatus: not_approved
       priority: 1
       rationale: The policy allows 3DES, RC4, MD5 or SHA-1 cipher suites.
       recommendedAction: Move to a security policy without those cipher suites.
@@ -297,6 +421,7 @@ classical:
       details: { sshKexs: "sha1$" }
     assess:
       classicalStatus: deprecated
+      policyStatus: not_approved
       priority: 1
       rationale: The policy allows SSH key exchange that relies on SHA-1.
       recommendedAction: Move to a current Transfer Family security policy.
@@ -306,6 +431,7 @@ classical:
       details: { sshMacs: "^hmac-sha1" }
     assess:
       classicalStatus: deprecated
+      policyStatus: not_approved
       priority: 1
       rationale: The policy allows SHA-1 message authentication for SSH.
       recommendedAction: Move to a current Transfer Family security policy.
@@ -316,6 +442,7 @@ classical:
       details: { phase1DhGroups: "^(2|5)$" }
     assess:
       classicalStatus: deprecated
+      policyStatus: not_approved
       priority: 1
       rationale: The tunnel permits Diffie-Hellman groups 2 or 5 (1024 and 1536 bits).
       recommendedAction: Remove groups below 14 from the tunnel options.
@@ -326,6 +453,7 @@ classical:
       details: { phase2DhGroups: "^(2|5)$" }
     assess:
       classicalStatus: deprecated
+      policyStatus: not_approved
       priority: 1
       rationale: The tunnel permits Diffie-Hellman groups 2 or 5 (1024 and 1536 bits).
       recommendedAction: Remove groups below 14 from the tunnel options.
@@ -336,6 +464,7 @@ classical:
       details: { phase1Integrity: "^SHA1$" }
     assess:
       classicalStatus: deprecated
+      policyStatus: not_approved
       priority: 1
       rationale: The tunnel permits SHA-1 for integrity.
       recommendedAction: Remove SHA1 from the tunnel's integrity algorithms.
@@ -344,6 +473,7 @@ classical:
     match: { algorithm: [RSA], parameter: ["1024"] }
     assess:
       classicalStatus: deprecated
+      policyStatus: not_approved
       priority: 1
       rationale: A 1024-bit RSA key can be broken with classical computing.
       recommendedAction: Replace the key or certificate now.
@@ -353,6 +483,7 @@ classical:
       details: { signatureAlgorithm: "SHA1|MD5" }
     assess:
       classicalStatus: deprecated
+      policyStatus: not_approved
       priority: 1
       rationale: The certificate is signed using SHA-1 or MD5.
       recommendedAction: Reissue the certificate with a SHA-2 signature.
@@ -365,6 +496,7 @@ classical:
       details: { protocols: "^TLSv1\\.2$" }
     assess:
       classicalStatus: weak
+      policyStatus: not_approved
       rationale: >-
         The listener accepts TLS 1.2. The ISM requires that only the latest version
         of TLS, 1.3, is used (ISM-1139).
@@ -378,6 +510,7 @@ classical:
       details: { protocols: "^TLSv1\\.2$" }
     assess:
       classicalStatus: weak
+      policyStatus: not_approved
       rationale: >-
         The listener accepts TLS 1.2, and Classic Load Balancers cannot offer TLS
         1.3. The ISM requires that only TLS 1.3 is used (ISM-1139).
@@ -389,6 +522,7 @@ classical:
     match: { service: [cloudfront], protocolVersion: [TLSv1.2] }
     assess:
       classicalStatus: weak
+      policyStatus: not_approved
       rationale: >-
         The distribution accepts TLS 1.2 from viewers. The ISM requires that only
         the latest version of TLS, 1.3, is used (ISM-1139).
@@ -400,6 +534,7 @@ classical:
     match: { service: [apigateway], protocolVersion: [TLSv1.2] }
     assess:
       classicalStatus: weak
+      policyStatus: not_approved
       rationale: >-
         The domain accepts TLS 1.2. The ISM requires that only the latest version of
         TLS, 1.3, is used (ISM-1139).
@@ -414,6 +549,7 @@ classical:
       details: { ikeVersions: "^ikev1$" }
     assess:
       classicalStatus: weak
+      policyStatus: not_approved
       rationale: The tunnel permits IKEv1, which cannot use post-quantum key exchange.
       recommendedAction: Restrict the tunnel to IKEv2.
 
