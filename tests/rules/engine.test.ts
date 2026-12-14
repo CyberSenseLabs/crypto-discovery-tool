@@ -177,6 +177,23 @@ const CLASSICAL: Record<string, [Finding, Expected]> = {
     finding({ algorithm: "RSA", parameter: "2048", assetType: "certificate", details: { signatureAlgorithm: "SHA1WITHRSA" } }),
     { classicalStatus: "deprecated", priority: 1 },
   ],
+  "tls-1-2-load-balancer": [
+    endpoint("elbv2", { ...hybridListener, details: { protocols: ["TLSv1.2", "TLSv1.3"], ciphers: ["TLS_AES_256_GCM_SHA384"] } }),
+    // Not broken today, so the priority stays where the quantum rule put it.
+    { classicalStatus: "weak", priority: 4, quantumStatus: "hybrid_pq" },
+  ],
+  "tls-1-2-classic-load-balancer": [
+    endpoint("elb-classic", { details: { protocols: ["TLSv1.2"] } }),
+    { classicalStatus: "weak", priority: 1 },
+  ],
+  "tls-1-2-cloudfront": [
+    endpoint("cloudfront", { parameter: "TLSv1.2_2021", protocolVersion: "TLSv1.2" }),
+    { classicalStatus: "weak", priority: 4 },
+  ],
+  "tls-1-2-api-gateway": [
+    endpoint("apigateway", { parameter: "SecurityPolicy_TLS13_1_2_PQ_2025_09", protocolVersion: "TLSv1.2" }),
+    { classicalStatus: "weak", priority: 4 },
+  ],
   "vpn-ikev1": [
     endpoint("vpn", { details: { phase1DhGroups: [20], ikeVersions: ["ikev1", "ikev2"] } }),
     // Weak, not broken: the priority stays where the quantum rule put it.
@@ -222,8 +239,25 @@ describe("default rules", () => {
       rules,
     );
     expect(result).toMatchObject({ quantumStatus: "hybrid_pq", classicalStatus: "deprecated", priority: 1 });
-    expect(result.rationale).toMatch(/^The endpoint still accepts TLS versions below 1\.2\./);
+    expect(result.rationale).toMatch(/^The endpoint still accepts TLS versions below 1\.2,/);
     expect(result.ruleId).toBe("hybrid-cloudfront+tls-minimum-below-1-2");
+  });
+
+  test("an endpoint that accepts only TLS 1.3 is not flagged for its TLS version", () => {
+    const listener = endpoint("elbv2", {
+      parameter: "ELBSecurityPolicy-TLS13-1-3-PQ-2025-09",
+      protocolVersion: "TLSv1.3",
+      details: { protocols: ["TLSv1.3"], ciphers: ["TLS_AES_256_GCM_SHA384"] },
+    });
+    expect(assess(listener, rules).classicalStatus).toBe("ok");
+    const distribution = endpoint("cloudfront", { parameter: "TLSv1.3_2025", protocolVersion: "TLSv1.3" });
+    expect(assess(distribution, rules).classicalStatus).toBe("ok");
+  });
+
+  test("no recommended action tells the reader to settle for TLS 1.2", () => {
+    for (const rule of [...rules.quantum, ...rules.classical]) {
+      expect(rule.assess.recommendedAction ?? "").not.toMatch(/TLS 1\.2|minimum of TLS/);
+    }
   });
 
   test("internet-facing classical key exchange outranks internal", () => {
@@ -238,7 +272,7 @@ describe("default rules", () => {
       version: "0.1.0",
       ismVersion: null,
       ismCheckedOn: null,
-      awsNamesCheckedOn: "2026-12-14",
+      awsNamesCheckedOn: "2026-12-15",
     });
   });
 });
