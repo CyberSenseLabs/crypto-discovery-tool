@@ -3,7 +3,10 @@ import { auth } from "@clerk/nextjs/server";
 import { UserButton } from "@clerk/nextjs";
 import { Wordmark } from "@/components/site-header";
 
-const NAV = [{ href: "/connect", label: "Connect AWS" }] as const;
+const NAV = [
+  { href: "/connect", label: "Connect AWS" },
+  { href: "/scan", label: "Scan" },
+] as const;
 
 export default async function AppLayout({ children }: LayoutProps<"/">) {
   // Checked here as well as in proxy.ts, so the shell never renders without a session.

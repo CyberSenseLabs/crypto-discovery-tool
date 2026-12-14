@@ -1,0 +1,185 @@
+import { beforeEach, describe, expect, test } from "vitest";
+import { mockClient } from "aws-sdk-client-mock";
+import {
+  DescribeKeyCommand,
+  KMSClient,
+  ListAliasesCommand,
+  ListKeysCommand,
+} from "@aws-sdk/client-kms";
+import { ACMClient, ListCertificatesCommand } from "@aws-sdk/client-acm";
+import { createClientProvider } from "@/lib/aws/clients";
+import { apiGatewayMinimumVersion } from "@/lib/aws/collectors/apigateway";
+import { acmCollector } from "@/lib/aws/collectors/acm";
+import { cloudFrontMinimumVersion } from "@/lib/aws/collectors/cloudfront";
+import { kmsAlgorithm, kmsCollector } from "@/lib/aws/collectors/kms";
+import { rdsCaAlgorithm } from "@/lib/aws/collectors/rds";
+import {
+  certificateKeyAlgorithm,
+  lowestTlsVersion,
+  mapLimit,
+  type CollectorContext,
+} from "@/lib/aws/collectors/shared";
+import { gapReason } from "@/lib/aws/errors";
+
+const kms = mockClient(KMSClient);
+const acm = mockClient(ACMClient);
+
+const ctx = (): CollectorContext => ({
+  accountId: "123456789012",
+  region: "ap-southeast-2",
+  observedAt: "2026-12-14T00:00:00.000Z",
+  clients: createClientProvider({
+    credentials: { accessKeyId: "test-id", secretAccessKey: "test-secret", sessionToken: "t" },
+  }),
+});
+
+const awsError = (name: string, status?: number) =>
+  Object.assign(new Error("message with arn:aws:kms:secret-detail"), {
+    name,
+    $metadata: { httpStatusCode: status },
+  });
+
+beforeEach(() => {
+  kms.reset();
+  acm.reset();
+});
+
+describe("KMS collector", () => {
+  const arn = (id: string) => `arn:aws:kms:ap-southeast-2:123456789012:key/${id}`;
+
+  test("follows pagination and names keys by alias", async () => {
+    kms
+      .on(ListKeysCommand)
+      .resolvesOnce({ Keys: [{ KeyId: "k1" }], NextMarker: "m", Truncated: true })
+      .resolvesOnce({ Keys: [{ KeyId: "k2" }] });
+    kms.on(ListAliasesCommand).resolves({ Aliases: [{ AliasName: "alias/pay", TargetKeyId: "k1" }] });
+    kms.on(DescribeKeyCommand, { KeyId: "k1" }).resolves({
+      KeyMetadata: { KeyId: "k1", Arn: arn("k1"), KeySpec: "RSA_4096", KeyUsage: "SIGN_VERIFY", KeyManager: "CUSTOMER" },
+    });
+    kms.on(DescribeKeyCommand, { KeyId: "k2" }).resolves({
+      KeyMetadata: { KeyId: "k2", Arn: arn("k2"), KeySpec: "ML_KEM_768", KeyUsage: "ENCAPSULATE_DECAPSULATE", KeyManager: "CUSTOMER" },
+    });
+
+    const { findings, skipped } = await kmsCollector.run(ctx());
+    expect(skipped).toBe(0);
+    expect(findings.find((f) => f.resourceArn === arn("k1"))).toMatchObject({
+      resourceName: "alias/pay",
+      assetType: "key",
+      purpose: "signature",
+      algorithm: "RSA",
+      parameter: "4096",
+      managedBy: "customer",
+      evidence: "kms:DescribeKey",
+    });
+    expect(findings.find((f) => f.resourceArn === arn("k2"))).toMatchObject({
+      resourceName: "k2",
+      purpose: "key_exchange",
+      algorithm: "ML-KEM",
+      parameter: "768",
+    });
+  });
+
+  test("a key that cannot be described is skipped; missing aliases are tolerated", async () => {
+    kms.on(ListKeysCommand).resolves({ Keys: [{ KeyId: "k1" }, { KeyId: "k2" }] });
+    kms.on(ListAliasesCommand).rejects(awsError("AccessDeniedException", 403));
+    kms.on(DescribeKeyCommand, { KeyId: "k1" }).rejects(awsError("AccessDeniedException", 403));
+    kms.on(DescribeKeyCommand, { KeyId: "k2" }).resolves({
+      KeyMetadata: { KeyId: "k2", Arn: arn("k2"), KeySpec: "SYMMETRIC_DEFAULT", KeyUsage: "ENCRYPT_DECRYPT", KeyManager: "AWS" },
+    });
+
+    const { findings, skipped } = await kmsCollector.run(ctx());
+    expect(skipped).toBe(1);
+    expect(findings).toHaveLength(1);
+    expect(findings[0]).toMatchObject({ algorithm: "AES", parameter: "256", managedBy: "aws" });
+  });
+
+  test("a denied list call fails the collector so the scan records a gap", async () => {
+    kms.on(ListKeysCommand).rejects(awsError("AccessDeniedException", 403));
+    await expect(kmsCollector.run(ctx())).rejects.toThrow();
+  });
+});
+
+describe("ACM collector", () => {
+  test("asks for every key type, not just the RSA default", async () => {
+    acm.on(ListCertificatesCommand).resolves({ CertificateSummaryList: [] });
+    await acmCollector.run(ctx());
+    const input = acm.commandCalls(ListCertificatesCommand)[0].args[0].input;
+    expect(input.Includes?.keyTypes).toEqual(
+      expect.arrayContaining(["EC_prime256v1", "EC_secp384r1", "RSA_4096"]),
+    );
+  });
+});
+
+describe("algorithm naming", () => {
+  test.each([
+    ["SYMMETRIC_DEFAULT", "ENCRYPT_DECRYPT", "AES", "256"],
+    ["RSA_2048", "SIGN_VERIFY", "RSA", "2048"],
+    ["ECC_NIST_P384", "SIGN_VERIFY", "ECDSA", "P-384"],
+    ["ECC_NIST_P256", "KEY_AGREEMENT", "ECDH", "P-256"],
+    ["ECC_SECG_P256K1", "SIGN_VERIFY", "ECDSA", "secp256k1"],
+    ["ECC_NIST_EDWARDS25519", "SIGN_VERIFY", "EdDSA", "Ed25519"],
+    ["HMAC_384", "GENERATE_VERIFY_MAC", "HMAC", "SHA-384"],
+    ["ML_DSA_87", "SIGN_VERIFY", "ML-DSA", "87"],
+    ["ML_KEM_1024", "ENCAPSULATE_DECAPSULATE", "ML-KEM", "1024"],
+    ["SM2", "SIGN_VERIFY", "SM2", null],
+  ])("KMS %s for %s", (spec, usage, algorithm, parameter) => {
+    expect(kmsAlgorithm(spec, usage)).toEqual({ algorithm, parameter });
+  });
+
+  test("certificate key algorithms", () => {
+    expect(certificateKeyAlgorithm("RSA_2048")).toEqual({ algorithm: "RSA", parameter: "2048" });
+    expect(certificateKeyAlgorithm("EC_secp384r1")).toEqual({ algorithm: "ECDSA", parameter: "P-384" });
+    expect(certificateKeyAlgorithm("ML_DSA_65")).toEqual({ algorithm: "ML-DSA", parameter: "65" });
+    expect(certificateKeyAlgorithm(undefined)).toEqual({ algorithm: null, parameter: null });
+  });
+
+  test("RDS certificate authorities", () => {
+    expect(rdsCaAlgorithm("rds-ca-rsa4096-g1")).toEqual({ algorithm: "RSA", parameter: "4096" });
+    expect(rdsCaAlgorithm("rds-ca-ecc384-g1")).toEqual({ algorithm: "ECDSA", parameter: "P-384" });
+    expect(rdsCaAlgorithm("rds-ca-2019")).toEqual({ algorithm: "RSA", parameter: "2048" });
+    expect(rdsCaAlgorithm("custom-ca")).toEqual({ algorithm: null, parameter: "custom-ca" });
+  });
+
+  test("minimum TLS versions from policy names", () => {
+    expect(apiGatewayMinimumVersion("TLS_1_0")).toBe("TLSv1.0");
+    expect(apiGatewayMinimumVersion("TLS_1_2")).toBe("TLSv1.2");
+    expect(apiGatewayMinimumVersion("SecurityPolicy_TLS13_1_2_PQ_2025_09")).toBe("TLSv1.2");
+    expect(apiGatewayMinimumVersion("SecurityPolicy_TLS13_1_3_2025_09")).toBe("TLSv1.3");
+    expect(apiGatewayMinimumVersion("SecurityPolicy_TLS12_2018_EDGE")).toBe("TLSv1.2");
+    expect(apiGatewayMinimumVersion("SecurityPolicy_TLS13_2025_EDGE")).toBe("TLSv1.3");
+    expect(apiGatewayMinimumVersion(undefined)).toBeNull();
+    expect(cloudFrontMinimumVersion("TLSv1.2_2021")).toBe("TLSv1.2");
+    expect(cloudFrontMinimumVersion("TLSv1")).toBe("TLSv1");
+    expect(lowestTlsVersion(["TLSv1.3", "TLSv1.1", "TLSv1.2"])).toBe("TLSv1.1");
+    expect(lowestTlsVersion([])).toBeNull();
+  });
+});
+
+describe("error handling helpers", () => {
+  test("gap reasons come from the error class, never its message", () => {
+    expect(gapReason(awsError("AccessDeniedException"))).toBe("access_denied");
+    expect(gapReason(awsError("UnauthorizedOperation"))).toBe("access_denied");
+    expect(gapReason(awsError("Whatever", 403))).toBe("access_denied");
+    expect(gapReason(awsError("ThrottlingException"))).toBe("throttled");
+    expect(gapReason(awsError("TooManyRequestsException", 429))).toBe("throttled");
+    expect(gapReason(awsError("OptInRequired"))).toBe("not_available");
+    expect(gapReason(awsError("InternalFailure", 500))).toBe("error");
+    expect(gapReason("nope")).toBe("error");
+  });
+
+  test("mapLimit never runs more than the limit at once and counts failures", async () => {
+    let active = 0;
+    let peak = 0;
+    const { results, failed } = await mapLimit([1, 2, 3, 4, 5, 6, 7], 3, async (n) => {
+      active += 1;
+      peak = Math.max(peak, active);
+      await new Promise((resolve) => setTimeout(resolve, 2));
+      active -= 1;
+      if (n === 4) throw new Error("boom");
+      return n;
+    });
+    expect(peak).toBeLessThanOrEqual(3);
+    expect(failed).toBe(1);
+    expect(results.sort()).toEqual([1, 2, 3, 5, 6, 7]);
+  });
+});

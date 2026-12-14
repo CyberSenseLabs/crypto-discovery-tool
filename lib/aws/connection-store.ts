@@ -51,6 +51,16 @@ export async function getOrCreateConnection(userId: string): Promise<AwsConnecti
   return { externalId, roleArn: null };
 }
 
+/** Returns the stored connection without creating anything, or null if there is none. */
+export async function getConnection(userId: string): Promise<AwsConnection | null> {
+  const client = await clerkClient();
+  const user = await client.users.getUser(userId);
+  const stored = read(user.privateMetadata);
+  return stored.externalId
+    ? { externalId: stored.externalId, roleArn: stored.roleArn ?? null }
+    : null;
+}
+
 /** Returns the stored external ID, or null if the user has not visited Connect AWS. */
 export async function getExternalId(userId: string): Promise<string | null> {
   const client = await clerkClient();
@@ -64,4 +74,31 @@ export async function saveRoleArn(userId: string, roleArn: string): Promise<void
   await client.users.updateUserMetadata(userId, {
     privateMetadata: { aws: { roleArn } },
   });
+}
+
+/** Default number of scans a user may start per UTC day (BUILD_SPEC section 11). */
+export const DEFAULT_DAILY_SCAN_CAP = 20;
+
+export function dailyScanCap(): number {
+  const configured = Number(process.env.SCAN_DAILY_CAP);
+  return Number.isInteger(configured) && configured > 0 ? configured : DEFAULT_DAILY_SCAN_CAP;
+}
+
+/**
+ * Counts a scan against the user's daily cap. Returns false when the cap is
+ * reached. The counter holds a date and a number, nothing about the scan itself.
+ */
+export async function registerScan(userId: string, now = new Date()): Promise<boolean> {
+  const client = await clerkClient();
+  const user = await client.users.getUser(userId);
+  const stored = (user.privateMetadata.aws ?? {}) as { scanDay?: unknown; scanCount?: unknown };
+  const today = now.toISOString().slice(0, 10);
+  const used =
+    stored.scanDay === today && typeof stored.scanCount === "number" ? stored.scanCount : 0;
+  if (used >= dailyScanCap()) return false;
+
+  await client.users.updateUserMetadata(userId, {
+    privateMetadata: { aws: { scanDay: today, scanCount: used + 1 } },
+  });
+  return true;
 }

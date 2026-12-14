@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
+import { ButtonLink } from "@/components/ui/button";
 import { parseCustomerRoleArn } from "@/lib/aws/role-arn";
 
 type State =
@@ -125,10 +126,12 @@ export function VerifyRoleForm({ savedRoleArn }: { savedRoleArn: string | null }
         )}
 
         {state.step === "confirmed" && (
-          <p className="border-l-2 border-pq pl-4 text-sm">
-            <span className="font-semibold">Connected to {state.accountId}. </span>
-            Scanning is not available yet.
-          </p>
+          <div className="flex flex-col items-start gap-4 border-l-2 border-pq pl-4">
+            <p className="text-sm">
+              <span className="font-semibold">Connected to {state.accountId}.</span>
+            </p>
+            <ButtonLink href="/scan">Set up a scan</ButtonLink>
+          </div>
         )}
       </div>
     </div>

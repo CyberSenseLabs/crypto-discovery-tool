@@ -4,7 +4,7 @@ A web application that reads cryptographic settings from an AWS account through 
 read-only cross-account role and produces a post-quantum readiness dashboard, a
 printable report, and a CycloneDX cryptographic bill of materials (JSON and Excel).
 
-Status: milestones M0 to M3 (sign-in, design system, AWS connection). Scanning is not built yet. See `BUILD_SPEC.md` for the build specification and
+Status: milestones M0 to M4 (sign-in, design system, AWS connection, scanning). Readiness scoring, the dashboard and exports are not built yet. See `BUILD_SPEC.md` for the build specification and
 `CLAUDE.md` for the rules Claude Code follows in this repository.
 
 ## How access works
@@ -28,6 +28,15 @@ Status: milestones M0 to M3 (sign-in, design system, AWS connection). Scanning i
 
 Preview and local builds never call AWS; they answer with the example account
 `123456789012`.
+
+## Scanning
+
+A scan is one streamed request per region plus one for account-wide services
+(CloudFront and S3), sent from the browser. Results are held in the browser tab
+only. Outside production the scan uses built-in example data for the fake account
+`123456789012` and makes no AWS calls.
+
+Each user may start 20 scans per UTC day. Set `SCAN_DAILY_CAP` to change the limit.
 
 ## Development
 
