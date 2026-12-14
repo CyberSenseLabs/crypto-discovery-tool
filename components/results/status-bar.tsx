@@ -25,6 +25,16 @@ export const statusSummary = (counts: StatusCounts) =>
     .map((s) => `${counts[s]} ${STATUS_DISPLAY[s].label.toLowerCase()}`)
     .join(", ");
 
+/** The bar's fill for one status, so a legend entry can be matched to its segment. */
+export function StatusSwatch({ status }: { status: QuantumStatus }) {
+  return (
+    <span
+      aria-hidden="true"
+      className={`inline-block h-2.5 w-4 shrink-0 self-center rounded-sm ${FILL[status]}`}
+    />
+  );
+}
+
 /** One stacked bar. `scale` is the count that fills the full width. */
 export function StatusBar({
   counts,
@@ -64,6 +74,7 @@ export function StatusCountList({ counts }: { counts: StatusCounts }) {
         <div key={status} className="col-span-2 grid grid-cols-subgrid items-baseline">
           <dd className="text-right font-mono">{counts[status]}</dd>
           <dt className="flex items-baseline gap-2 text-muted">
+            <StatusSwatch status={status} />
             <span aria-hidden="true" className={`text-[0.8em] ${GLYPH_TONE[status]}`}>
               {STATUS_DISPLAY[status].glyph}
             </span>

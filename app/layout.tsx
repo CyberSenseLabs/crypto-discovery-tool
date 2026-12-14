@@ -16,7 +16,7 @@ export const metadata: Metadata = {
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html lang="en" className="h-full antialiased">
-      <body className="min-h-full flex flex-col">
+      <body className="min-h-full flex flex-col print:block">
         {/* `dynamic` renders per request so the CSP nonce from proxy.ts is applied. */}
         <ClerkProvider
           dynamic
