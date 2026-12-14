@@ -4,8 +4,42 @@ A web application that reads cryptographic settings from an AWS account through 
 read-only cross-account role and produces a post-quantum readiness dashboard, a
 printable report, and a CycloneDX cryptographic bill of materials (JSON and Excel).
 
-Status: milestones M0 to M7 (sign-in, design system, AWS connection, scanning, rules, dashboard, exports and the printable report). Not yet deployed. See `BUILD_SPEC.md` for the build specification and
-`CLAUDE.md` for the rules Claude Code follows in this repository.
+Status: proof of concept. The application is built and deployed, but it has not yet
+scanned a real account and its rules have not been verified against the ASD ISM. See
+`BUILD_SPEC.md` for the build specification and `CLAUDE.md` for the rules Claude Code
+follows in this repository.
+
+## Documentation
+
+| Document | Markdown | PDF |
+| --- | --- | --- |
+| Solution architecture | [docs/solution-architecture.md](docs/solution-architecture.md) | [PDF](docs/solution-architecture.pdf) |
+| User manual | [docs/user-manual.md](docs/user-manual.md) | [PDF](docs/user-manual.pdf) |
+
+The PDFs are built from the Markdown files with `npm run docs:pdf`. Rebuild them
+whenever a Markdown file changes.
+
+## Architecture in brief
+
+![Solution architecture](docs/images/architecture.svg)
+
+- **Browser.** The user signs in with Clerk. The browser runs the scan one region at
+  a time, holds the findings in memory, and builds the dashboard, report, CBOM and
+  workbook itself. Nothing is uploaded.
+- **Vercel function (Sydney).** Checks the session, obtains AWS access, reads
+  settings through read-only collectors, assesses each finding against the rules
+  file, and streams the findings back. It has no database and logs no findings.
+- **Two role hops, no keys.** Vercel's identity token becomes the tool's own role,
+  `CryptoDiscoveryTool`, which can only assume roles named `CryptoDiscoveryReadOnly`.
+  That role, in the account being scanned, trusts the tool role only with the user's
+  own external ID.
+- **Read-only twice over.** The role's policy allows 24 list, describe and get
+  actions, and a guard on every AWS client in the code rejects any other operation.
+- **Live in production only.** Preview and local builds make no AWS calls and use
+  example data for the made-up account `123456789012`.
+
+The full description is in
+[docs/solution-architecture.md](docs/solution-architecture.md).
 
 ## How access works
 
