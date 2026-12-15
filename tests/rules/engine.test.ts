@@ -76,9 +76,20 @@ const QUANTUM: Record<string, [Finding, Expected]> = {
     finding({ algorithm: "ML-DSA", parameter: null }),
     { quantumStatus: "pq", priority: 3, policyStatus: "not_assessed" },
   ],
+  "pq-elb-ml-kem-1024-policy": [
+    endpoint("elbv2", {
+      parameter: "ELBSecurityPolicy-TLS13-1-3-CNSA2-INTEROP1-FIPS-PQ-2026-07",
+      details: { postQuantumKeyExchange: "pure", postQuantumGroups: ["MLKEM1024"] },
+    }),
+    { quantumStatus: "pq", priority: 4, policyStatus: "meets_target" },
+  ],
   "hybrid-elb-policy": [
-    endpoint("elbv2", { parameter: "ELBSecurityPolicy-TLS13-1-2-Res-PQ-2025-09" }),
+    endpoint("elbv2", { parameter: "ELBSecurityPolicy-TLS13-1-2-Res-PQ-2025-09", details: { postQuantumKeyExchange: "hybrid" } }),
     { quantumStatus: "hybrid_pq", priority: 4, policyStatus: "approved_until_2030" },
+  ],
+  "unlisted-elb-pq-policy": [
+    endpoint("elbv2", { parameter: "ELBSecurityPolicy-TLS13-1-3-PQ-2099-01", details: { postQuantumKeyExchange: null } }),
+    { quantumStatus: "hybrid_pq", priority: 3, policyStatus: "not_assessed" },
   ],
   "hybrid-apigateway-policy": [
     endpoint("apigateway", { parameter: "SecurityPolicy_TLS13_1_2_FIPS_PQ_2025_09" }),
@@ -164,10 +175,14 @@ const QUANTUM: Record<string, [Finding, Expected]> = {
   ],
 };
 
-const hybridListener = { parameter: "ELBSecurityPolicy-TLS13-1-2-PQ-2025-09" };
+const hybridListener = {
+  parameter: "ELBSecurityPolicy-TLS13-1-2-PQ-2025-09",
+  details: { postQuantumKeyExchange: "hybrid" },
+};
+const hybridDetails = hybridListener.details;
 const CLASSICAL: Record<string, [Finding, Expected]> = {
   "tls-below-1-2": [
-    endpoint("elbv2", { ...hybridListener, details: { protocols: ["TLSv1.1", "TLSv1.2"] } }),
+    endpoint("elbv2", { ...hybridListener, details: { ...hybridDetails, protocols: ["TLSv1.1", "TLSv1.2"] } }),
     { classicalStatus: "deprecated", priority: 1, quantumStatus: "hybrid_pq" },
   ],
   "tls-minimum-below-1-2": [
@@ -207,7 +222,7 @@ const CLASSICAL: Record<string, [Finding, Expected]> = {
     { classicalStatus: "deprecated", priority: 1 },
   ],
   "tls-1-2-load-balancer": [
-    endpoint("elbv2", { ...hybridListener, details: { protocols: ["TLSv1.2", "TLSv1.3"], ciphers: ["TLS_AES_256_GCM_SHA384"] } }),
+    endpoint("elbv2", { ...hybridListener, details: { ...hybridDetails, protocols: ["TLSv1.2", "TLSv1.3"], ciphers: ["TLS_AES_256_GCM_SHA384"] } }),
     // Not broken today, so the priority stays where the quantum rule put it.
     { classicalStatus: "weak", priority: 4, quantumStatus: "hybrid_pq" },
   ],
@@ -291,7 +306,7 @@ describe("default rules", () => {
 
   test("the worse ISM status of the two matching rules stands", () => {
     // Hybrid until 2030, but TLS 1.2 is not approved today.
-    const listener = endpoint("elbv2", { ...hybridListener, details: { protocols: ["TLSv1.2", "TLSv1.3"] } });
+    const listener = endpoint("elbv2", { ...hybridListener, details: { ...hybridDetails, protocols: ["TLSv1.2", "TLSv1.3"] } });
     expect(assess(listener, rules).policyStatus).toBe("not_approved");
     // AES-256 meets the target and nothing classical is wrong with it.
     const key = finding({ algorithm: "AES", parameter: "256", purpose: "encryption_at_rest" });
@@ -299,6 +314,15 @@ describe("default rules", () => {
     // A classical algorithm on its own is approved until 2030.
     expect(assess(finding({ algorithm: "RSA", parameter: "4096" }), rules).policyStatus).toBe("approved_until_2030");
     expect(assess(finding({ algorithm: "RSA", parameter: "1024" }), rules).policyStatus).toBe("not_approved");
+  });
+
+  test("no hybrid rule says nothing needs to change: hybrid is an interim state", () => {
+    const hybrid = rules.quantum.filter((r) => r.assess.quantumStatus === "hybrid_pq" && r.assess.policyStatus === "approved_until_2030");
+    expect(hybrid.length).toBeGreaterThanOrEqual(5);
+    for (const rule of hybrid) {
+      expect(rule.assess.recommendedAction).not.toMatch(/No change needed/);
+      expect(rule.assess.recommendedAction).toMatch(/interim state/);
+    }
   });
 
   test("the recommended additional VPN method is 37, never 35", () => {

@@ -12,6 +12,7 @@ import {
   mapLimit,
   type Collector,
 } from "@/lib/aws/collectors/shared";
+import { TLS_POLICY_GROUPS_CHECKED_ON, elbPostQuantumGroups } from "@/lib/aws/tls-policies";
 
 const TLS_PROTOCOLS = new Set(["HTTPS", "TLS"]);
 
@@ -58,6 +59,8 @@ export const elbv2Collector: Collector = {
     const findings = tlsListeners.map(({ balancer, listener }) => {
       const policy = policies.get(listener.SslPolicy ?? "");
       const protocols = policy?.SslProtocols ?? [];
+      // The API does not return key exchange groups: they come from a checked table.
+      const postQuantum = elbPostQuantumGroups(listener.SslPolicy);
       return makeFinding(ctx, "elbv2", {
         resourceArn: listener.ListenerArn!,
         resourceName: `${balancer.LoadBalancerName ?? "load balancer"}:${listener.Port ?? ""}`,
@@ -79,6 +82,10 @@ export const elbv2Collector: Collector = {
           policyName: listener.SslPolicy ?? null,
           protocols,
           ciphers: (policy?.Ciphers ?? []).map((c) => c.Name).filter(Boolean),
+          postQuantumKeyExchange: postQuantum?.kind ?? null,
+          postQuantumGroups: postQuantum?.groups ?? [],
+          classicalFallbackGroups: postQuantum?.fallback ?? [],
+          groupsCheckedOn: postQuantum ? TLS_POLICY_GROUPS_CHECKED_ON : null,
           port: listener.Port ?? null,
           listenerProtocol: listener.Protocol ?? null,
           loadBalancerType: balancer.Type ?? null,

@@ -125,9 +125,35 @@ quantum:
         Check the parameter set by hand. The ISM approves ML-DSA-65 until 2030 and
         ML-DSA-87 beyond it.
 
-  # --- Endpoints that offer hybrid post-quantum key exchange --------------------
+  # --- Endpoints that offer post-quantum key exchange ---------------------------
+  # Hybrid schemes pair a classical algorithm with ML-KEM. The ISM does not recommend
+  # them but does not prohibit them (ISM-1996), and the classical half is not approved
+  # beyond 2030, so every hybrid endpoint is an interim state, not the end state.
+  #
+  # Load balancers: the API does not return key exchange groups, so the collector
+  # adds them from the checked table in lib/aws/tls-policies.ts.
+  - id: pq-elb-ml-kem-1024-policy
+    match:
+      service: [elbv2]
+      purpose: [key_exchange]
+      details: { postQuantumKeyExchange: "^pure$" }
+    assess:
+      quantumStatus: pq
+      priority: 4
+      policyStatus: meets_target
+      rationale: >-
+        This CNSA 2.0 security policy offers ML-KEM-1024 on its own, not as a hybrid,
+        which is the key establishment the ISM prefers (ISM-1995). Clients without
+        ML-KEM-1024 fall back to the classical secp384r1 curve.
+      recommendedAction: >-
+        No change needed to the policy. Check in the load balancer connection log
+        that clients negotiate MLKEM1024 and not the secp384r1 fallback.
+
   - id: hybrid-elb-policy
-    match: { service: [elbv2], purpose: [key_exchange], parameterMatches: "-PQ-" }
+    match:
+      service: [elbv2]
+      purpose: [key_exchange]
+      details: { postQuantumKeyExchange: "^hybrid$" }
     assess:
       quantumStatus: hybrid_pq
       priority: 4
@@ -135,10 +161,26 @@ quantum:
       rationale: >-
         This security policy offers hybrid ML-KEM key exchange (X25519MLKEM768,
         SecP256r1MLKEM768, SecP384r1MLKEM1024) alongside classical groups. The ISM
-        approves ML-KEM-768 only until 2030 and prefers ML-KEM-1024.
+        approves ML-KEM-768 only until 2030, prefers ML-KEM-1024 and does not
+        recommend hybrid schemes (ISM-1996).
       recommendedAction: >-
-        No change needed. Check that clients negotiate a hybrid group; the load
-        balancer connection log shows the key exchange used.
+        Hybrid is an interim state. Keep this policy for now and check in the
+        connection log that clients negotiate a hybrid group. Plan a move to
+        ML-KEM-1024 alone before the end of 2030; on Application Load Balancers the
+        CNSA 2.0 policies such as
+        ELBSecurityPolicy-TLS13-1-3-CNSA2-INTEROP1-FIPS-PQ-2026-07 offer it.
+
+  - id: unlisted-elb-pq-policy
+    match: { service: [elbv2], purpose: [key_exchange], parameterMatches: "-PQ-" }
+    assess:
+      quantumStatus: hybrid_pq
+      priority: 3
+      rationale: >-
+        This security policy has PQ in its name, but it is not in the tool's checked
+        table of key exchange groups, so its ML-KEM parameter sets are not known.
+      recommendedAction: >-
+        Look up the policy's key exchange groups in the AWS documentation and
+        confirm they use ML-KEM-768 or ML-KEM-1024.
 
   - id: hybrid-apigateway-policy
     match: { service: [apigateway], purpose: [key_exchange], parameterMatches: "_PQ_" }
@@ -149,8 +191,12 @@ quantum:
       rationale: >-
         This security policy offers hybrid ML-KEM key exchange for TLS 1.3. AWS does
         not document which ML-KEM parameter sets it offers; the ISM approves
-        ML-KEM-768 only until 2030 and prefers ML-KEM-1024.
-      recommendedAction: No change needed. Check that clients negotiate a hybrid group.
+        ML-KEM-768 only until 2030, prefers ML-KEM-1024 and does not recommend
+        hybrid schemes (ISM-1996).
+      recommendedAction: >-
+        Hybrid is an interim state. Keep this policy for now and check that clients
+        negotiate a hybrid group. API Gateway has no policy with ML-KEM alone, so
+        record the move to ML-KEM-1024 in your transition plan for when it does.
 
   - id: hybrid-cloudfront
     match: { service: [cloudfront], purpose: [key_exchange] }
@@ -164,8 +210,9 @@ quantum:
         classical key exchange. Both groups use ML-KEM-768, which the ISM approves
         only until 2030; CloudFront has no ML-KEM-1024 group.
       recommendedAction: >-
-        No change needed for key exchange. Consider the TLSv1.3_2025 policy once all
-        viewers support TLS 1.3.
+        Hybrid is an interim state. Use the TLSv1.3_2025 security policy so that
+        every viewer is on TLS 1.3, and record the move to ML-KEM-1024 in your
+        transition plan for when CloudFront offers it.
 
   # IKEv2 additional key exchange methods (IANA transform IDs): 35 is ML-KEM-512,
   # 36 is ML-KEM-768 and 37 is ML-KEM-1024.
@@ -199,6 +246,7 @@ quantum:
         the Diffie-Hellman exchange. The ISM approves ML-KEM-768 (method 36) only
         until 2030 and prefers ML-KEM-1024 (method 37).
       recommendedAction: >-
+        Diffie-Hellman with an ML-KEM round is a hybrid, which is an interim state.
         Use method 37 (ML-KEM-1024) alone for the additional round, and check the
         round is marked required on both phases so the tunnel cannot fall back to
         Diffie-Hellman alone.
@@ -214,8 +262,13 @@ quantum:
       policyStatus: approved_until_2030
       rationale: >-
         The server's security policy offers hybrid ML-KEM SSH key exchange, including
-        ML-KEM-768 groups, which the ISM approves only until 2030.
-      recommendedAction: No change needed. Check that SFTP clients support ML-KEM key exchange.
+        ML-KEM-768 groups, which the ISM approves only until 2030. The ISM does not
+        recommend hybrid schemes (ISM-1996).
+      recommendedAction: >-
+        Hybrid is an interim state. Keep this policy for now and check that SFTP
+        clients negotiate an ML-KEM key exchange, preferring
+        mlkem1024nistp384-sha384. Record the move to ML-KEM-1024 alone in your
+        transition plan for when Transfer Family offers it.
 
   - id: prestandard-transfer-kyber
     match:
@@ -281,8 +334,9 @@ quantum:
         This endpoint offers classical key exchange only. Traffic recorded today
         could be decrypted by a future quantum computer.
       recommendedAction: >-
-        Move to a security policy that offers hybrid ML-KEM key exchange (for load
-        balancers and API Gateway, one with PQ in its name).
+        As an interim step, move to a security policy that offers hybrid ML-KEM key
+        exchange: ELBSecurityPolicy-TLS13-1-3-PQ-2025-09 on a load balancer, or a
+        policy with PQ in its name on API Gateway.
 
   - id: classical-key-agreement
     match: { algorithm: [ECDH, DH], purpose: [key_exchange] }

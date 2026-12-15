@@ -7,10 +7,23 @@ import {
   ListKeysCommand,
 } from "@aws-sdk/client-kms";
 import { ACMClient, ListCertificatesCommand } from "@aws-sdk/client-acm";
+import {
+  DescribeListenersCommand,
+  DescribeLoadBalancersCommand,
+  DescribeSSLPoliciesCommand,
+  ElasticLoadBalancingV2Client,
+} from "@aws-sdk/client-elastic-load-balancing-v2";
 import { createClientProvider } from "@/lib/aws/clients";
 import { apiGatewayMinimumVersion } from "@/lib/aws/collectors/apigateway";
 import { acmCollector } from "@/lib/aws/collectors/acm";
 import { cloudFrontMinimumVersion } from "@/lib/aws/collectors/cloudfront";
+import { elbv2Collector } from "@/lib/aws/collectors/elbv2";
+import { FIXTURE_REGIONS, fixtureResponder } from "@/lib/aws/fixtures";
+import {
+  ELB_POLICIES_WITH_POST_QUANTUM,
+  TLS_POLICY_GROUPS_CHECKED_ON,
+  elbPostQuantumGroups,
+} from "@/lib/aws/tls-policies";
 import { kmsAlgorithm, kmsCollector } from "@/lib/aws/collectors/kms";
 import { rdsCaAlgorithm } from "@/lib/aws/collectors/rds";
 import {
@@ -107,6 +120,74 @@ describe("ACM collector", () => {
     expect(input.Includes?.keyTypes).toEqual(
       expect.arrayContaining(["EC_prime256v1", "EC_secp384r1", "RSA_4096"]),
     );
+  });
+});
+
+describe("load balancer key exchange groups", () => {
+  const elb = mockClient(ElasticLoadBalancingV2Client);
+  beforeEach(() => elb.reset());
+
+  test("the checked table separates hybrid policies from pure ML-KEM-1024", () => {
+    expect(TLS_POLICY_GROUPS_CHECKED_ON).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+    expect(elbPostQuantumGroups("ELBSecurityPolicy-TLS13-1-3-PQ-2025-09")).toMatchObject({
+      kind: "hybrid",
+      groups: ["X25519MLKEM768", "SecP256r1MLKEM768", "SecP384r1MLKEM1024"],
+    });
+    expect(elbPostQuantumGroups("ELBSecurityPolicy-TLS13-1-3-CNSA2-INTEROP1-FIPS-PQ-2026-07")).toEqual({
+      kind: "pure",
+      groups: ["MLKEM1024"],
+      fallback: ["secp384r1"],
+    });
+    expect(elbPostQuantumGroups("ELBSecurityPolicy-TLS13-1-2-2021-06")).toBeNull();
+    expect(elbPostQuantumGroups(null)).toBeNull();
+    // Every listed policy is one AWS names as post-quantum.
+    for (const name of ELB_POLICIES_WITH_POST_QUANTUM) expect(name).toMatch(/^ELBSecurityPolicy-TLS13-.*-PQ-/);
+  });
+
+  test("the collector records the groups, which the API does not return", async () => {
+    const lb = "arn:aws:elasticloadbalancing:ap-southeast-2:123456789012:loadbalancer/app/web/1";
+    const listener = (port: number, SslPolicy: string) => ({
+      ListenerArn: `${lb}/listener/${port}`,
+      Port: port,
+      Protocol: "HTTPS" as const,
+      SslPolicy,
+    });
+    elb.on(DescribeLoadBalancersCommand).resolves({
+      LoadBalancers: [{ LoadBalancerArn: lb, LoadBalancerName: "web", Scheme: "internet-facing", Type: "application" }],
+    });
+    elb.on(DescribeListenersCommand).resolves({
+      Listeners: [
+        listener(443, "ELBSecurityPolicy-TLS13-1-3-CNSA2-INTEROP1-FIPS-PQ-2026-07"),
+        listener(8443, "ELBSecurityPolicy-TLS13-1-3-PQ-2025-09"),
+        listener(9443, "ELBSecurityPolicy-TLS13-1-3-2021-06"),
+      ],
+    });
+    elb.on(DescribeSSLPoliciesCommand).resolves({ SslPolicies: [] });
+
+    const { findings } = await elbv2Collector.run(ctx());
+    const byPort = Object.fromEntries(findings.map((f) => [f.details.port, f.details]));
+    expect(byPort[443]).toMatchObject({
+      postQuantumKeyExchange: "pure",
+      postQuantumGroups: ["MLKEM1024"],
+      classicalFallbackGroups: ["secp384r1"],
+      groupsCheckedOn: TLS_POLICY_GROUPS_CHECKED_ON,
+    });
+    expect(byPort[8443]).toMatchObject({ postQuantumKeyExchange: "hybrid" });
+    expect(byPort[9443]).toMatchObject({ postQuantumKeyExchange: null, postQuantumGroups: [], groupsCheckedOn: null });
+  });
+
+  test("the example scan's post-quantum listener policy is in the table", () => {
+    const listeners = fixtureResponder(
+      "ElasticLoadBalancingV2Client",
+      "DescribeListeners",
+      { LoadBalancerArn: "arn:aws:elasticloadbalancing:ap-southeast-2:123456789012:loadbalancer/app/public-web/1" },
+      FIXTURE_REGIONS[0],
+    ) as {
+      Listeners: { SslPolicy?: string }[];
+    };
+    const named = listeners.Listeners.map((l) => l.SslPolicy).filter((n) => n?.includes("-PQ-"));
+    expect(named.length).toBeGreaterThan(0);
+    for (const name of named) expect(elbPostQuantumGroups(name)).not.toBeNull();
   });
 });
 
