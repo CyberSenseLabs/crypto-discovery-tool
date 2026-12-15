@@ -451,6 +451,15 @@ describe("default rules", () => {
   });
 });
 
+describe("rules documentation", () => {
+  test("the solution architecture lists every rule, in file order", () => {
+    const doc = readFileSync("docs/solution-architecture.md", "utf8");
+    const section = doc.slice(doc.indexOf("### 7.4"), doc.indexOf("### 7.5"));
+    const listed = [...section.matchAll(/^\| `([a-z0-9-]+)` \|/gm)].map((m) => m[1]);
+    expect(listed).toEqual([...rules.quantum, ...rules.classical].map((r) => r.id));
+  });
+});
+
 describe("rules file validation", () => {
   const text = readFileSync("lib/rules/default.yaml", "utf8");
 
