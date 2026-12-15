@@ -21,7 +21,8 @@
 #
 # That rule decides the shape of this estate:
 #   - API Gateway has no post-quantum policy that is TLS 1.3 only, so a custom
-#     domain can never be ready.
+#     domain can never be ready. The tool counts those domains separately, outside
+#     its readiness percentage.
 #   - CloudFront needs the TLSv1.3_2025 policy, which needs a publicly trusted
 #     certificate for a real domain. This demo has neither.
 #   - A load balancer listener on a TLS 1.3-only PQ policy is ready, and so is
@@ -488,7 +489,8 @@ output "expected_findings" {
 }
 
 # Counts every asset the scan should report and how many are ready by the rule
-# in the header. `endpoints` is the figure on the tool's readiness dial.
+# in the header. `endpoints` is the figure on the tool's readiness dial, which
+# leaves out API Gateway because AWS offers no ready policy for it.
 locals {
   tally = {
     acm        = { ready = 0, total = length(local.certificates) }
@@ -504,7 +506,7 @@ locals {
   tally_ready = sum([for g in values(local.tally) : g.ready])
   tally_total = sum([for g in values(local.tally) : g.total])
 
-  endpoint_groups = ["apigateway", "cloudfront", "elb", "transfer"]
+  endpoint_groups = ["cloudfront", "elb", "transfer"]
   endpoints_ready = sum([for name in local.endpoint_groups : local.tally[name].ready])
   endpoints_total = sum([for name in local.endpoint_groups : local.tally[name].total])
 }

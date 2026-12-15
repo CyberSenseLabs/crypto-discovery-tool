@@ -259,7 +259,10 @@ through the factory must throw before any network call.
 
 **Readiness headline** (defined once in `lib/readiness.ts`, explained in the report):
 percentage of in-transit endpoints (listeners, distributions, API domains, VPN
-tunnels, transfer servers) that offer post-quantum key exchange.
+tunnels, transfer servers) that offer post-quantum key exchange and accept nothing
+older than TLS 1.3. Endpoints of a service for which AWS offers no ready setting (API
+Gateway, checked 15 December 2026) are left out of the percentage and shown as a
+separate count.
 
 ## 9. Interface design
 

@@ -25,7 +25,7 @@ describe("report helpers", () => {
   test("summary counts come from the scan", () => {
     const summary = reportSummary(scan);
     expect(summary.assets).toBe(scan.findings.length);
-    expect(summary.readiness).toMatchObject({ percent: 16, ready: 2, total: 12 });
+    expect(summary.readiness).toMatchObject({ percent: 22, ready: 2, total: 9 });
     expect(summary.quantumVulnerable).toBe(
       scan.findings.filter((f) => f.assessment.quantumStatus === "vulnerable").length,
     );
@@ -36,8 +36,9 @@ describe("report helpers", () => {
 
   test("summary sentences state readiness, priorities and incomplete coverage", () => {
     const sentences = summarySentences(reportSummary(scan));
-    expect(sentences[0]).toBe("2 of 12 in-transit endpoints (16%) are post-quantum ready: they offer post-quantum key exchange and accept nothing older than TLS 1.3.");
-    expect(sentences[1]).toMatch(/^1 of \d+ customer-managed signing keys and certificates use ML-DSA-65 or ML-DSA-87 \(\d+%\)\.$/);
+    expect(sentences[0]).toBe("2 of 9 in-transit endpoints (22%) are post-quantum ready: they offer post-quantum key exchange and accept nothing older than TLS 1.3.");
+    expect(sentences[1]).toBe("3 API Gateway endpoints are counted separately, because AWS offers no setting that would make them ready. 1 of 3 offers post-quantum key exchange, the best available today.");
+    expect(sentences[2]).toMatch(/^1 of \d+ customer-managed signing keys and certificates use ML-DSA-65 or ML-DSA-87 \(\d+%\)\.$/);
     expect(sentences.join(" ")).toMatch(/priority 1 \(fix first\)/);
     expect(sentences.at(-1)).toMatch(/^Coverage is incomplete: 1 service and 1 individual resource/);
   });
@@ -45,7 +46,7 @@ describe("report helpers", () => {
   test("an empty scan gets honest sentences", () => {
     const sentences = summarySentences(reportSummary({ ...initialScanState, phase: "done" }));
     expect(sentences).toEqual([
-      "The scan found no in-transit endpoints, so there is no readiness figure.",
+      "No in-transit endpoints were found. There is no readiness figure.",
       "The scan recorded 0 cryptographic assets, of which 0 rely on algorithms a future quantum computer could break.",
       "Nothing in this scan needs work at priority 1 to 3.",
     ]);
@@ -135,11 +136,12 @@ describe("report from the example scan", () => {
     render(<Report scan={scan} marking="" />);
     const section = screen.getByRole("region", { name: "Readiness at a glance" });
     expect(
-      within(section).getByRole("img", { name: /^16% ready: 2 of 12 in-transit endpoints are post-quantum ready/ }),
+      within(section).getByRole("img", { name: /^22% ready: 2 of 9 in-transit endpoints are post-quantum ready/ }),
     ).toBeDefined();
     expect(section.textContent).toMatch(/rounded down, so 100% means\s+every endpoint/);
     expect(section.textContent).toMatch(/accept nothing older than TLS\s+1\.3/);
     expect(section.textContent).toMatch(/covers key exchange only/);
+    expect(section.textContent).toMatch(/3 API Gateway endpoints are counted separately/);
     expect(within(section).getByRole("heading", { name: "Signatures and certificates" })).toBeDefined();
     expect(section.textContent).toMatch(/not counted, because AWS chooses the algorithm/);
     expect(section.textContent).toMatch(/also accept TLS 1\.2 or earlier/);
@@ -292,12 +294,13 @@ describe("report cover and overview", () => {
     render(<Report scan={scan} marking="" />);
     const summary = reportSummary(scan);
     const figure = screen.getByRole("figure", { name: /Overview of the scan/ });
-    expect(within(figure).getByText("16%")).toBeTruthy();
+    expect(within(figure).getByText("22%")).toBeTruthy();
     expect(
       within(figure).getByRole("img", {
-        name: "2 of 12 endpoints are post-quantum ready",
+        name: "2 of 9 endpoints are post-quantum ready",
       }),
     ).toBeTruthy();
+    expect(within(figure).getByText("3 more counted separately")).toBeTruthy();
     for (const priority of [1, 2, 3, 4] as const) {
       const row = within(figure).getByText(`P${priority}`).closest("div")!;
       expect(row.lastElementChild?.textContent).toBe(String(summary.byPriority[priority]));

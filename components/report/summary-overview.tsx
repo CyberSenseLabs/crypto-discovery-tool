@@ -1,5 +1,6 @@
 import { StatusBar, StatusSwatch } from "@/components/results/status-bar";
 import { STATUS_DISPLAY } from "@/lib/quantum-status";
+import { noReadinessText } from "@/lib/readiness";
 import type { ReportSummary } from "@/lib/report";
 import { PRIORITY_LABELS, STATUS_ORDER, type Priority, type StatusCounts } from "@/lib/results";
 
@@ -33,7 +34,7 @@ export function SummaryOverview({
         <div className={PANEL}>
           <h3 className={HEADING}>Readiness</h3>
           {ready.percent === null ? (
-            <p className="text-sm text-muted">No in-transit endpoints were found.</p>
+            <p className="text-sm text-muted">{noReadinessText(ready)}</p>
           ) : (
             <>
               <p className="display text-5xl leading-none">{ready.percent}%</p>
@@ -54,6 +55,11 @@ export function SummaryOverview({
                 in-transit endpoints are post-quantum ready
               </p>
             </>
+          )}
+          {ready.noReadyOption.total > 0 && (
+            <p className="text-sm text-muted">
+              {ready.noReadyOption.total} more counted separately
+            </p>
           )}
         </div>
 

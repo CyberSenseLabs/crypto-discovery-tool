@@ -317,12 +317,16 @@ function coverSheet(bom: Cbom): SheetSpec {
     ["ISM check", ism],
     ["CBOM serial number", bom.serialNumber],
     [],
-    ["Readiness", percent === "n/a" ? "No in-transit endpoints found" : `${percent}%`],
+    ["Readiness", percent === "n/a" ? "No in-transit endpoints to count" : `${percent}%`],
     [
       "",
       `${meta("readiness:endpointsReady")} of ${meta("readiness:endpointsTotal")} in-transit endpoints are post-quantum ready`,
     ],
     ["", meta("readiness:definition")],
+    [
+      "Counted separately",
+      `Endpoints with no ready setting from AWS: ${meta("readiness:noReadyOption")}. Of these, offering post-quantum key exchange: ${meta("readiness:noReadyOptionOfferingPostQuantum")}`,
+    ],
     [
       "Signatures and certificates",
       meta("signatureReadiness:percent") === "n/a"

@@ -1,4 +1,6 @@
 import {
+  noReadinessText,
+  noReadyOptionSentence,
   readiness,
   signatureReadiness,
   signatureReadinessSentence,
@@ -91,9 +93,11 @@ export function summarySentences(summary: ReportSummary): string[] {
 
   sentences.push(
     ready.percent === null
-      ? "The scan found no in-transit endpoints, so there is no readiness figure."
+      ? `${noReadinessText(ready)} There is no readiness figure.`
       : `${ready.ready} of ${plural(ready.total, "in-transit endpoint", "in-transit endpoints")} (${ready.percent}%) are post-quantum ready: they offer post-quantum key exchange and accept nothing older than TLS 1.3.`,
   );
+  const separate = noReadyOptionSentence(ready);
+  if (separate) sentences.push(separate);
   const signatures = signatureReadinessSentence(summary.signatures);
   if (signatures) sentences.push(signatures);
   sentences.push(

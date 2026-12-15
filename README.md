@@ -89,7 +89,9 @@ dashboard says so.
 
 The readiness headline is defined once in `lib/readiness.ts`: the percentage of
 in-transit endpoints (load balancer listeners, CloudFront distributions, API Gateway
-domains, VPN tunnels, Transfer Family servers) that offer post-quantum key exchange.
+domains, VPN tunnels, Transfer Family servers) that offer post-quantum key exchange
+and accept nothing older than TLS 1.3. API Gateway domains are counted separately,
+because AWS offers no setting that would make them ready.
 
 ## Exports
 
