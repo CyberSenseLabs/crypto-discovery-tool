@@ -163,7 +163,7 @@ export function Report({ scan, marking }: { scan: ScanState; marking: string }) 
 
       <Section id="summary" title="Executive summary">
         <SummaryOverview summary={summary} counts={counts} />
-        <ul className="flex max-w-2xl list-disc flex-col gap-2 pl-5">
+        <ul className="flex list-disc flex-col gap-1.5 pl-5">
           {summarySentences(summary).map((sentence) => (
             <li key={sentence}>{sentence}</li>
           ))}
@@ -171,7 +171,7 @@ export function Report({ scan, marking }: { scan: ScanState; marking: string }) 
         {actions.length > 0 && (
           <div className="keep-together flex flex-col gap-2">
             <h3 className="font-semibold">Start here</h3>
-            <ol className="flex max-w-2xl list-decimal flex-col gap-1.5 pl-5">
+            <ol className="flex list-decimal flex-col gap-1.5 pl-5">
               {actions.slice(0, 3).map((action) => (
                 <li key={`${action.priority}|${action.action}`}>
                   {action.action}{" "}
@@ -233,7 +233,12 @@ export function Report({ scan, marking }: { scan: ScanState; marking: string }) 
               servers) that offer post-quantum key exchange and accept nothing older than TLS
               1.3, the only version with post-quantum key exchange. A VPN tunnel counts only
               when an ML-KEM round is required on both phases, and ML-KEM-512 does not count.
-              It is rounded down, so 100% means every endpoint.
+              It is rounded down, so 100% means every endpoint counted.
+            </p>
+            <p className="text-sm">
+              Endpoints of a service for which AWS offers no ready setting are left out of the
+              percentage and counted separately, because their owner cannot fix them. They are
+              still listed in the findings.
             </p>
             <p className="text-sm">
               The figure covers key exchange only. Signatures and certificates have their own

@@ -2,7 +2,13 @@ import { beforeAll, describe, expect, test } from "vitest";
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import { Dashboard } from "@/components/results/dashboard";
 import { dialPoints } from "@/components/results/readiness-dial";
-import { notReadyReason, readiness, signatureReadiness } from "@/lib/readiness";
+import {
+  noReadinessText,
+  noReadyOptionSentence,
+  notReadyReason,
+  readiness,
+  signatureReadiness,
+} from "@/lib/readiness";
 import {
   assetName,
   countsByService,
@@ -34,12 +40,12 @@ describe("readiness score", () => {
 
   test("is the share of in-transit endpoints that are post-quantum ready", () => {
     const result = readiness(scan.findings);
-    expect(result).toMatchObject({ percent: 16, ready: 2, total: 12 });
+    expect(result).toMatchObject({ percent: 22, ready: 2, total: 9 });
     // One distribution is TLS 1.3 only; the other still accepts TLS 1.0.
     expect(result.byService).toContainEqual({ service: "cloudfront", ready: 1, total: 2 });
     expect(result.byService).toContainEqual({ service: "vpn", ready: 0, total: 2 });
-    expect(result.notReady).toContainEqual({ reason: "older_tls", count: 2 });
-    expect(result.notReady.reduce((sum, row) => sum + row.count, 0)).toBe(10);
+    expect(result.notReady).toContainEqual({ reason: "older_tls", count: 1 });
+    expect(result.notReady.reduce((sum, row) => sum + row.count, 0)).toBe(7);
   });
 
   test("a hybrid endpoint that also accepts TLS 1.2 or earlier is not ready", () => {
@@ -82,6 +88,47 @@ describe("readiness score", () => {
     expect(
       notReadyReason(hybrid({ additionalKeyExchanges: [35, 37], phase1MlKemRequired: true, phase2MlKemRequired: true })),
     ).toBe("ml_kem_512");
+  });
+
+  describe("endpoints with no ready setting from AWS", () => {
+    const domains = () => scan.findings.filter((f) => f.finding.service === "apigateway");
+
+    test("are counted separately, outside the percentage", () => {
+      const result = readiness(scan.findings);
+      expect(result.noReadyOption).toEqual({ total: 3, offerPostQuantum: 1, services: ["apigateway"] });
+      expect(result.byService.map((row) => row.service)).not.toContain("apigateway");
+      expect(noReadyOptionSentence(result)).toBe(
+        "3 API Gateway endpoints are counted separately, because AWS offers no setting that would make them ready. 1 of 3 offers post-quantum key exchange, the best available today.",
+      );
+    });
+
+    test("do not move the percentage", () => {
+      const others = scan.findings.filter((f) => f.finding.service !== "apigateway");
+      expect(readiness(others).percent).toBe(readiness(scan.findings).percent);
+      expect(readiness(others).noReadyOption.total).toBe(0);
+      expect(noReadyOptionSentence(readiness(others))).toBeNull();
+    });
+
+    test("give no percentage on their own, without claiming nothing was found", () => {
+      const only = readiness(domains());
+      expect(only).toMatchObject({ percent: null, total: 0, notReady: [] });
+      expect(noReadinessText(only)).toBe("No in-transit endpoints could be counted.");
+      expect(noReadinessText(readiness([]))).toBe("No in-transit endpoints were found.");
+    });
+
+    test("all count again once one of them is ready, so a stale table cannot flatter the figure", () => {
+      const hybrid = domains().find((f) => f.assessment.quantumStatus === "hybrid_pq")!;
+      const ready = variant(hybrid, { protocolVersion: "TLSv1.3" });
+      const result = readiness([...domains().filter((f) => f !== hybrid), ready]);
+      expect(result).toMatchObject({ percent: 33, ready: 1, total: 3 });
+      expect(result.noReadyOption.total).toBe(0);
+    });
+
+    test("do not include Classic Load Balancers, which their owner can replace", () => {
+      const classic = scan.findings.filter((f) => f.finding.service === "elb-classic" && f.finding.assetType === "protocol");
+      expect(classic.length).toBeGreaterThan(0);
+      expect(readiness(classic)).toMatchObject({ percent: 0, noReadyOption: { total: 0 } });
+    });
   });
 
   test("ignores keys, certificates and storage", () => {
@@ -205,7 +252,7 @@ describe("dashboard from the example scan", () => {
 
     expect(
       screen.getByRole("img", {
-        name: "16% ready: 2 of 12 in-transit endpoints are post-quantum ready.",
+        name: "22% ready: 2 of 9 in-transit endpoints are post-quantum ready.",
       }),
     ).toBeDefined();
     expect(screen.getByRole("heading", { name: "Priority actions" })).toBeDefined();

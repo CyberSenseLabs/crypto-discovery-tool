@@ -1,4 +1,8 @@
-import { CLOUDFRONT_TLS13_ONLY_POLICIES } from "@/lib/aws/tls-policies";
+import {
+  CLOUDFRONT_TLS13_ONLY_POLICIES,
+  SERVICES_WITHOUT_READY_OPTION,
+} from "@/lib/aws/tls-policies";
+import { SERVICE_LABELS } from "@/lib/results";
 import type { AssessedFinding } from "@/lib/scan/state";
 import type { ServiceId } from "@/lib/scan/services";
 
@@ -18,6 +22,10 @@ import type { ServiceId } from "@/lib/scan/services";
  *   - it is a VPN tunnel whose ML-KEM round is missing from a phase or not marked
  *     required, so the tunnel can come up on Diffie-Hellman alone.
  *
+ * Endpoints of a service for which AWS offers no ready setting (API Gateway today) are
+ * left out of the percentage and counted separately, because their owner cannot fix
+ * them. They are still assessed and listed like any other finding.
+ *
  * A ready TLS 1.3 endpoint still accepts classical groups from clients without
  * ML-KEM. What clients actually negotiated is shown separately, from CloudTrail.
  * The figure covers key exchange only. Signatures and certificates have their own
@@ -34,7 +42,7 @@ export const ENDPOINT_SERVICES: ServiceId[] = [
 
 /** Stated wherever the figure is shown or exported. */
 export const READINESS_DEFINITION =
-  "Percentage of in-transit endpoints that offer post-quantum key exchange and accept nothing older than TLS 1.3. A VPN tunnel counts only when an ML-KEM round is required on both phases. ML-KEM-512 does not count.";
+  "Percentage of in-transit endpoints that offer post-quantum key exchange and accept nothing older than TLS 1.3. A VPN tunnel counts only when an ML-KEM round is required on both phases. ML-KEM-512 does not count. Endpoints of services for which AWS offers no setting that qualifies are counted separately.";
 
 /** Why an endpoint is not counted as ready, most basic first. */
 export const NOT_READY_REASONS = {
@@ -46,13 +54,21 @@ export const NOT_READY_REASONS = {
 export type NotReadyReason = keyof typeof NOT_READY_REASONS;
 
 export interface Readiness {
-  /** Whole-number percentage, or null when the scan found no endpoints. */
+  /** Whole-number percentage, or null when there are no endpoints to count. */
   percent: number | null;
   ready: number;
+  /** Endpoints in the percentage, so without those in `noReadyOption`. */
   total: number;
   byService: { service: ServiceId; ready: number; total: number }[];
   /** Endpoints not counted, by reason. Reasons with no endpoints are left out. */
   notReady: { reason: NotReadyReason; count: number }[];
+  /** Endpoints outside the percentage, because AWS offers no ready setting for them. */
+  noReadyOption: {
+    total: number;
+    /** How many already offer post-quantum key exchange, the best setting available. */
+    offerPostQuantum: number;
+    services: ServiceId[];
+  };
 }
 
 /** Services whose endpoints speak TLS and report the lowest version they accept. */
@@ -101,7 +117,17 @@ export function notReadyReason(assessed: AssessedFinding): NotReadyReason | null
 export const isReady = (assessed: AssessedFinding) => notReadyReason(assessed) === null;
 
 export function readiness(findings: AssessedFinding[]): Readiness {
-  const endpoints = findings.filter(isEndpoint);
+  const all = findings.filter(isEndpoint);
+  // A ready endpoint proves the service has a ready setting after all, whatever the
+  // table says, so then all of that service's endpoints count.
+  const without = ENDPOINT_SERVICES.filter(
+    (service) =>
+      SERVICES_WITHOUT_READY_OPTION.includes(service) &&
+      !all.some((f) => f.finding.service === service && isReady(f)),
+  );
+  const isExcluded = (f: AssessedFinding) => without.includes(f.finding.service as ServiceId);
+  const excluded = all.filter(isExcluded);
+  const endpoints = all.filter((f) => !isExcluded(f));
   const byService = ENDPOINT_SERVICES.map((service) => {
     const own = endpoints.filter((f) => f.finding.service === service);
     return { service, ready: own.filter(isReady).length, total: own.length };
@@ -120,7 +146,32 @@ export function readiness(findings: AssessedFinding[]): Readiness {
     total: endpoints.length,
     byService,
     notReady,
+    noReadyOption: {
+      total: excluded.length,
+      offerPostQuantum: excluded.filter(offersPostQuantum).length,
+      services: without.filter((s) => excluded.some((f) => f.finding.service === s)),
+    },
   };
+}
+
+/** What to say in place of the percentage when there is none. */
+export function noReadinessText({ noReadyOption }: Readiness): string {
+  return noReadyOption.total === 0
+    ? "No in-transit endpoints were found."
+    : "No in-transit endpoints could be counted.";
+}
+
+/** The endpoints outside the percentage, in words, or null when there are none. */
+export function noReadyOptionSentence({ noReadyOption }: Readiness): string | null {
+  const { total, offerPostQuantum, services } = noReadyOption;
+  if (total === 0) return null;
+  const names = services.map((s) => SERVICE_LABELS[s]).join(" and ");
+  return (
+    `${total} ${names} ${total === 1 ? "endpoint is" : "endpoints are"} counted separately, ` +
+    `because AWS offers no setting that would make ${total === 1 ? "it" : "them"} ready. ` +
+    `${offerPostQuantum} of ${total} ${offerPostQuantum === 1 ? "offers" : "offer"} ` +
+    "post-quantum key exchange, the best available today."
+  );
 }
 
 /*

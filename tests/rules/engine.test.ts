@@ -140,6 +140,10 @@ const QUANTUM: Record<string, [Finding, Expected]> = {
     endpoint("elb-classic", { exposure: "internal" }),
     { quantumStatus: "vulnerable", priority: 2 },
   ],
+  "classical-api-gateway": [
+    endpoint("apigateway", { parameter: "SecurityPolicy_TLS13_1_3_2025_09", protocolVersion: "TLSv1.3" }),
+    { quantumStatus: "vulnerable", priority: 1, classicalStatus: "ok", policyStatus: "approved_until_2030" },
+  ],
   "classical-endpoint-key-exchange": [
     endpoint("elbv2", { parameter: "ELBSecurityPolicy-TLS13-1-2-2021-06" }),
     { quantumStatus: "vulnerable", priority: 1 },
@@ -214,6 +218,10 @@ const hybridListener = {
 };
 const hybridDetails = hybridListener.details;
 const CLASSICAL: Record<string, [Finding, Expected]> = {
+  "api-gateway-below-1-2": [
+    endpoint("apigateway", { parameter: "TLS_1_0", protocolVersion: "TLSv1.0" }),
+    { classicalStatus: "deprecated", priority: 1, quantumStatus: "vulnerable", policyStatus: "not_approved" },
+  ],
   "tls-below-1-2": [
     endpoint("elbv2", { ...hybridListener, details: { ...hybridDetails, protocols: ["TLSv1.1", "TLSv1.2"] } }),
     { classicalStatus: "deprecated", priority: 1, quantumStatus: "hybrid_pq" },
@@ -348,6 +356,23 @@ describe("default rules", () => {
   test("no recommended action tells the reader to settle for TLS 1.2", () => {
     for (const rule of [...rules.quantum, ...rules.classical]) {
       expect(rule.assess.recommendedAction ?? "").not.toMatch(/TLS 1\.2|minimum of TLS/);
+    }
+  });
+
+  test("API Gateway advice puts post-quantum key exchange before TLS 1.3 only", () => {
+    const action = (parameter: string, protocolVersion: string) =>
+      assess(endpoint("apigateway", { parameter, protocolVersion }), rules).recommendedAction;
+
+    for (const [policy, version] of [["TLS_1_0", "TLSv1.0"], ["TLS_1_2", "TLSv1.2"], ["SecurityPolicy_TLS13_1_3_2025_09", "TLSv1.3"]]) {
+      expect(action(policy, version)).toMatch(/Move to a security policy with PQ in its name/);
+    }
+    // A domain already on a post-quantum policy is told to keep it.
+    const hybrid = action("SecurityPolicy_TLS13_1_2_PQ_2025_09", "TLSv1.2");
+    expect(hybrid).toMatch(/Keep this policy for now/);
+    expect(hybrid).toMatch(/record the older TLS version as a gap/);
+    // The Regional TLS 1.3-only policies have no post-quantum key exchange.
+    for (const rule of [...rules.quantum, ...rules.classical]) {
+      expect(rule.assess.recommendedAction ?? "").not.toMatch(/SecurityPolicy_TLS13_1_3_/);
     }
   });
 

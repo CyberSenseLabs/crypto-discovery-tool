@@ -60,3 +60,16 @@ export const ELB_POLICIES_WITH_POST_QUANTUM = Object.keys(ELB_POLICIES);
  * "Supported protocols and ciphers between viewers and CloudFront" on the date above.
  */
 export const CLOUDFRONT_TLS13_ONLY_POLICIES = ["TLSv1.3_2025"];
+
+/*
+ * Services whose endpoints have no ready setting to choose, so the readiness figure
+ * counts them separately. Checked on the date above against "Supported security
+ * policies" in the API Gateway developer guide: every policy with PQ in its name also
+ * accepts TLS 1.2, and no policy that accepts only TLS 1.3 offers post-quantum key
+ * exchange. Remove a service as soon as AWS offers it a ready setting.
+ *
+ * Classic Load Balancers are left out on purpose. They have no ready setting either,
+ * but their owner can replace them with a load balancer that does, so they stay in
+ * the percentage.
+ */
+export const SERVICES_WITHOUT_READY_OPTION: readonly string[] = ["apigateway"];
