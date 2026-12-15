@@ -183,6 +183,31 @@ reason and a recommended action. The engine holds no cryptographic policy of its
 Every judgement is in one YAML file, so a change of policy is a change to that file
 and its tests, not to code.
 
+### How a setting becomes a result
+
+![Assessment flow: scan runner, collector, AWS account, finding, rules engine, assessment and browser](images/assessment-flow.svg)
+
+The numbered steps in the diagram are:
+
+1. The scan runner starts the collector for each service in the region.
+2. The collector calls AWS. The read-only guard rejects anything that is not a list,
+   describe, get or lookup call.
+3. AWS returns the settings.
+4. The collector writes each setting as a finding, with the same fields whichever
+   service it came from. That is why one rule can cover several services.
+5. The rules engine tries the finding against the quantum list and the classical list.
+   The first match in each list wins.
+6. The engine combines the two matches (section 7.2).
+7. The result is the assessment.
+8. The finding and its assessment are streamed to the browser, which works out the
+   readiness figures (section 7.6) and builds the outputs.
+
+Two paths are not drawn. CloudTrail results skip the rules engine and go to the browser
+as counts. A collector that fails is reported as a coverage gap, and the scan continues.
+
+The rules only judge what a collector finds. A service without a collector produces no
+finding, so it does not appear in the results as a pass, a failure or a gap.
+
 ### 7.1 Where things are
 
 | To change | Edit | Then update |
