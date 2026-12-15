@@ -293,10 +293,11 @@ cryptography itself, not from stock "hacker" imagery.
 ### 9.1 Printable report (`/report`)
 
 Light theme, A4 print stylesheet, sections in this order: cover (account, date, tool
-version, classification marking), executive summary, why this matters (ASD 2030
+version, classification marking), contents, executive summary, why this matters (ASD 2030
 deadline with link), readiness at a glance, priority actions, findings by service,
 coverage and limits, method, appendix inventory. Tables must not split mid-row; page
-numbers in print.
+numbers in print. Sections are numbered and the contents page links to them. The rules
+version note and the ASD sources are footnotes, which must not split across pages.
 
 ## 10. Exports
 

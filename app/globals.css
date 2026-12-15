@@ -133,6 +133,11 @@ body {
   }
 }
 
+/* Headings repeated in the first row of a long table. Only Safari prints them. */
+.report .first-row-heading {
+  display: none;
+}
+
 .report table {
   width: 100%;
   border-collapse: collapse;
@@ -181,9 +186,45 @@ body {
     page-break-before: always;
     break-before: page;
   }
-  .report-section:first-of-type {
+  .report-section.report-cover {
     page-break-before: auto;
     break-before: auto;
+  }
+  /*
+   * Safari slices lines in half at a page break inside a flex container, so the
+   * sections' content prints as plain blocks with the same 1rem spacing.
+   */
+  .report-section:has(> .report-flow),
+  .report-flow {
+    display: block;
+  }
+  .report-flow > * + * {
+    margin-top: 1rem;
+  }
+  /*
+   * A section with a footnote fills its page, and the footnote sits at the foot. The
+   * printable height is 259mm. Safari prints lengths about 6% oversize, so 235mm is
+   * the tallest that safely fits there.
+   */
+  .report-section.has-footnote {
+    display: flex;
+    min-height: 235mm;
+  }
+  .report .footnote {
+    margin-top: auto;
+  }
+  /*
+   * The last block before a footnote reserves the footnote's height, and the negative
+   * margin hands that space back. Both then move to the next page together, so a
+   * footnote is never cut in half or left on a page of its own.
+   */
+  .has-footnote > .report-flow {
+    margin-bottom: -20mm;
+  }
+  .has-footnote > .report-flow > :last-child {
+    padding-bottom: 20mm;
+    page-break-inside: avoid;
+    break-inside: avoid;
   }
   /* Tables repeat their header on each page and never split inside a row. */
   .report thead {
@@ -195,6 +236,36 @@ body {
   .report .keep-together {
     page-break-inside: avoid;
     break-inside: avoid;
+  }
+  /*
+   * Safari ignores break-inside on table rows and cuts them in half, but never cuts an
+   * inline box. Only WebKit supports this font keyword, so only it prints the rows of
+   * long tables as inline grids, with the headings inside the first row's box so they
+   * cannot be left behind. Other browsers keep real tables, whose headers repeat.
+   */
+  @supports (font: -apple-system-body) {
+    .report .long-table,
+    .report .long-table tbody {
+      display: block;
+    }
+    .report .long-table colgroup,
+    .report .long-table thead {
+      display: none;
+    }
+    .report .long-table tr {
+      display: inline-grid;
+      width: 100%;
+      vertical-align: top;
+      grid-template-columns: var(--columns);
+    }
+    .report .long-table td {
+      display: block;
+      min-width: 0;
+      overflow-wrap: anywhere;
+    }
+    .report .long-table td[colspan] {
+      grid-column: 1 / -1;
+    }
   }
   /* A heading or lead-in never sits alone at the foot of a page. */
   .report h2,

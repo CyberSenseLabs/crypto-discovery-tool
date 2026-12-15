@@ -114,12 +114,18 @@ where the version is the tool version in `lib/version.ts`.
 ## Printable report
 
 `/report` renders the scan held in the tab as a light-themed A4 report: cover,
-executive summary, why this matters, readiness at a glance, priority actions,
+contents, executive summary, why this matters, readiness at a glance, priority actions,
 findings by service, coverage and limits, method, and an appendix inventory. Print it
 from the browser, or save it as a PDF. Page numbers and the optional classification
 marking are drawn in the page margins, which needs a Chromium-based browser
 (Chrome or Edge 131 or later). The example report was printed to A4 with
 Playwright's Chromium to check the layout.
+
+The contents page has links but no page numbers, because no browser can yet print the
+page a link lands on. The rules version note and the ASD sources are footnotes. Safari
+prints lengths about 6% oversize and cuts lines in half at a page break inside a flex
+container or a table row. Long tables therefore print as grids in Safari only (see
+`long-table`), without repeated headings. Check both engines when changing the print styles in `app/globals.css`.
 
 The statements about ASD policy in "Why this matters" were read from the ISM
 Guidelines for cryptography on 14 December 2026 (`lib/report.ts`). Re-read the

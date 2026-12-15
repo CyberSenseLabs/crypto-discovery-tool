@@ -1,3 +1,4 @@
+import { cloneElement } from "react";
 import { PolicyCountList, PolicyStatusLabel } from "@/components/results/policy-status";
 import { PriorityBadge } from "@/components/results/priority-badge";
 import { ReadinessDial } from "@/components/results/readiness-dial";
@@ -48,15 +49,75 @@ const TH = "border-b border-foreground py-1.5 pr-3 text-left align-bottom text-x
 const TD = "border-b border-line py-1.5 pr-3 align-top";
 const regionName = (region: string) => (region === GLOBAL_REGION ? "All regions" : region);
 
-/** A top-level section. Each one starts a new printed page. */
-function Section({ id, title, children }: { id: string; title: string; children: React.ReactNode }) {
+/** The numbered sections, in the order BUILD_SPEC section 9.1 sets. The contents page lists them. */
+const SECTIONS = [
+  { id: "summary", title: "Executive summary" },
+  { id: "why", title: "Why this matters" },
+  { id: "readiness", title: "Readiness at a glance" },
+  { id: "actions", title: "Priority actions" },
+  { id: "findings", title: "Findings by service" },
+  { id: "coverage", title: "Coverage and limits" },
+  { id: "method", title: "Method" },
+  { id: "appendix", title: "Appendix: inventory" },
+] as const;
+type SectionId = (typeof SECTIONS)[number]["id"];
+
+const H2 = "display border-b-2 border-foreground pb-2 text-xl";
+
+/**
+ * A top-level section. Each one starts a new printed page. A footnote prints at the
+ * foot of the section's last page.
+ */
+function Section({
+  id,
+  footnote,
+  children,
+}: {
+  id: SectionId;
+  footnote?: React.ReactNode;
+  children: React.ReactNode;
+}) {
+  const index = SECTIONS.findIndex((section) => section.id === id);
   return (
-    <section aria-labelledby={id} className="report-section flex flex-col gap-4">
-      <h2 id={id} className="display border-b-2 border-foreground pb-2 text-xl">
-        {title}
-      </h2>
-      {children}
+    <section
+      aria-labelledby={id}
+      className={`report-section flex flex-col gap-4 ${footnote ? "has-footnote" : ""}`}
+    >
+      <div className="report-flow flex flex-col gap-4">
+        <h2 id={id} className={H2}>
+          {index + 1}. {SECTIONS[index].title}
+        </h2>
+        {children}
+      </div>
+      {footnote}
     </section>
+  );
+}
+
+/** The raised number in the text that points to a footnote. */
+function FootnoteMark({ number }: { number: number }) {
+  return (
+    <sup className="text-[0.7em] leading-none">
+      <a href={`#footnote-${number}`} aria-label={`Footnote ${number}`}>
+        {number}
+      </a>
+    </sup>
+  );
+}
+
+/** A note at the foot of a section. It never splits across two printed pages. */
+function Footnote({ number, children }: { number: number; children: React.ReactNode }) {
+  return (
+    <div
+      id={`footnote-${number}`}
+      role="note"
+      aria-label={`Footnote ${number}`}
+      className="footnote keep-together text-xs text-muted"
+    >
+      <p className="border-t border-line pt-2">
+        <sup className="text-[0.8em] leading-none">{number}</sup> {children}
+      </p>
+    </div>
   );
 }
 
@@ -76,6 +137,102 @@ function Rows({ children }: { children: React.ReactElement[] }) {
   );
 }
 
+interface Column {
+  label: string;
+  /** A CSS length or percentage, or "1fr" for the column that takes the rest. */
+  width: string;
+  alignRight?: boolean;
+}
+
+/**
+ * A table that can run over several pages. The title prints above the column headings
+ * and repeats with them; on screen the caller shows its own heading. The headings are
+ * also placed, hidden, in the first row for Safari (see `long-table` in app/globals.css).
+ */
+function LongTable({
+  columns,
+  title,
+  className,
+  children,
+  ...labels
+}: {
+  columns: readonly Column[];
+  title?: React.ReactNode;
+  className: string;
+  children: React.ReactElement<React.ComponentProps<"tr">>[];
+  "aria-labelledby"?: string;
+}) {
+  const heading = (column: Column) => `${TH} ${column.alignRight ? "text-right" : ""}`;
+  const titleClass = "pb-1 text-left text-base font-semibold";
+  const [first, ...rest] = children;
+  const rows = first
+    ? [
+        cloneElement(
+          first,
+          undefined,
+          title && (
+            <td aria-hidden="true" colSpan={columns.length} className={`first-row-heading ${titleClass}`}>
+              {title}
+            </td>
+          ),
+          columns.map((column) => (
+            <td key={column.label} aria-hidden="true" className={`first-row-heading ${heading(column)}`}>
+              {column.label}
+            </td>
+          )),
+          first.props.children,
+        ),
+        ...rest,
+      ]
+    : [];
+  return (
+    <table
+      {...labels}
+      className={`long-table ${className}`}
+      style={{ "--columns": columns.map((c) => c.width).join(" ") } as React.CSSProperties}
+    >
+      <colgroup>
+        {columns.map((column) => (
+          <col key={column.label} style={column.width === "1fr" ? undefined : { width: column.width }} />
+        ))}
+      </colgroup>
+      <thead>
+        {title && (
+          <tr aria-hidden="true" className="hidden print:table-row">
+            <th colSpan={columns.length} className={titleClass}>{title}</th>
+          </tr>
+        )}
+        <tr>
+          {columns.map((column) => (
+            <th key={column.label} scope="col" className={heading(column)}>{column.label}</th>
+          ))}
+        </tr>
+      </thead>
+      <Rows>{rows}</Rows>
+    </table>
+  );
+}
+
+const ACTION_COLUMNS: Column[] = [
+  { label: "Priority", width: "4rem" },
+  { label: "What to do", width: "1fr" },
+  { label: "Assets", width: "4rem", alignRight: true },
+  { label: "Services", width: "12rem" },
+];
+const FINDING_COLUMNS: Column[] = [
+  { label: "Priority", width: "8%" },
+  { label: "Resource", width: "25%" },
+  { label: "Found", width: "23%" },
+  { label: "What to do, and why", width: "1fr" },
+];
+const INVENTORY_COLUMNS: Column[] = [
+  { label: "P", width: "5%" },
+  { label: "Service", width: "17%" },
+  { label: "Resource", width: "1fr" },
+  { label: "Asset", width: "24%" },
+  { label: "Quantum status", width: "19%" },
+];
+
 /** A long identifier that may wrap after a slash, colon or dot before it breaks mid-word. */
 function Breakable({ text }: { text: string }) {
   const parts = text.split(/(?<=[/:.])(?=[^/:.])/);
@@ -90,7 +247,7 @@ function PrintedLink({ href, children }: { href: string; children: React.ReactNo
       <a href={href} className="text-accent underline underline-offset-2">
         {children}
       </a>{" "}
-      <span className="font-mono text-xs break-all text-muted">({href})</span>
+      <span className="font-mono wrap-anywhere text-muted">(<Breakable text={href} />)</span>
     </span>
   );
 }
@@ -120,7 +277,7 @@ export function Report({ scan, marking }: { scan: ScanState; marking: string }) 
         <style>{`@page { @top-center { content: "${marking}"; font: 700 9pt system-ui, sans-serif; color: #111a28; } @bottom-center { content: "${marking}"; font: 700 9pt system-ui, sans-serif; color: #111a28; } }`}</style>
       )}
 
-      <section aria-labelledby="report-title" className="report-section flex min-h-[220mm] flex-col gap-10">
+      <section aria-labelledby="report-title" className="report-section report-cover flex min-h-[220mm] flex-col gap-10">
         {marking && <p className="text-center text-sm font-bold print:hidden">{marking}</p>}
         <p className="display flex items-center gap-3 text-2xl">
           <LatticeMark size={34} />
@@ -161,17 +318,49 @@ export function Report({ scan, marking }: { scan: ScanState; marking: string }) 
         </dl>
       </section>
 
-      <Section id="summary" title="Executive summary">
+      {/* No page numbers: browsers cannot yet look up the page a link lands on. */}
+      <nav aria-labelledby="contents" className="report-section flex flex-col gap-4">
+        <h2 id="contents" className={H2}>
+          Contents
+        </h2>
+        <ol className="flex flex-col">
+          {SECTIONS.map((section, i) => (
+            <li key={section.id} className="border-b border-line py-2.5">
+              <a href={`#${section.id}`} className="flex gap-3">
+                <span className="w-6 font-mono text-muted">{i + 1}.</span>{" "}
+                <span className="font-semibold">{section.title}</span>
+              </a>
+              {section.id === "findings" && groups.length > 0 && (
+                <ul className="mt-1.5 flex flex-col gap-1 pl-9 text-sm">
+                  {groups.map((group) => (
+                    <li key={group.service}>
+                      <a href={`#findings-${group.service}`}>
+                        {SERVICE_LABELS[group.service]}{" "}
+                        <span className="text-muted">({group.findings.length})</span>
+                      </a>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </li>
+          ))}
+        </ol>
+      </nav>
+
+      <Section id="summary" footnote={<Footnote number={1}>{ism}</Footnote>}>
         <SummaryOverview summary={summary} counts={counts} />
-        <ul className="flex list-disc flex-col gap-1.5 pl-5">
-          {summarySentences(summary).map((sentence) => (
-            <li key={sentence}>{sentence}</li>
+        <ul className="flex list-disc flex-col gap-1.5 pl-5 print:text-sm">
+          {summarySentences(summary).map((sentence, i) => (
+            <li key={sentence}>
+              {sentence}
+              {i === 0 && <FootnoteMark number={1} />}
+            </li>
           ))}
         </ul>
         {actions.length > 0 && (
           <div className="keep-together flex flex-col gap-2">
             <h3 className="font-semibold">Start here</h3>
-            <ol className="flex list-decimal flex-col gap-1.5 pl-5">
+            <ol className="flex list-decimal flex-col gap-1.5 pl-5 print:text-sm">
               {actions.slice(0, 3).map((action) => (
                 <li key={`${action.priority}|${action.action}`}>
                   {action.action}{" "}
@@ -184,10 +373,19 @@ export function Report({ scan, marking }: { scan: ScanState; marking: string }) 
             </ol>
           </div>
         )}
-        <p className="max-w-2xl text-sm text-muted">{ism}</p>
       </Section>
 
-      <Section id="why" title="Why this matters">
+      <Section
+        id="why"
+        footnote={
+          <Footnote number={2}>
+            Source: <PrintedLink href={ISM_SOURCE.url}>{ISM_SOURCE.title}</PrintedLink>, read on{" "}
+            {ISM_SOURCE.readOn}. For planning guidance see{" "}
+            <PrintedLink href={ISM_SOURCE.planningUrl}>{ISM_SOURCE.planningTitle}</PrintedLink>.
+            Check the current manual before relying on this summary.
+          </Footnote>
+        }
+      >
         <div className="flex max-w-2xl flex-col gap-3">
           <p>
             A large enough quantum computer would break the public-key algorithms that protect
@@ -202,11 +400,13 @@ export function Report({ scan, marking }: { scan: ScanState; marking: string }) 
             plan to be developed, implemented and maintained. ML-KEM-768 and ML-DSA-65 are
             approved only until 2030, and ML-KEM-512 and ML-DSA-44 are not approved at all. The
             manual also withdraws approval of AES-128, AES-192, SHA-224 and SHA-256 after 2030.
+            <FootnoteMark number={2} />
           </p>
           <p>
             ASD&apos;s planning guidance sets three milestones: have a transition plan by the end
             of 2026, have started the transition by the end of 2028, and complete it by the end
             of 2030.
+            <FootnoteMark number={2} />
           </p>
           <p>
             The manual does not recommend hybrid schemes, which pair a traditional algorithm with
@@ -214,16 +414,10 @@ export function Report({ scan, marking }: { scan: ScanState; marking: string }) 
             key exchange as a hybrid today. This report counts a hybrid endpoint towards
             readiness, and treats hybrid as an interim state on the way to ML-KEM alone.
           </p>
-          <p className="text-sm">
-            Source: <PrintedLink href={ISM_SOURCE.url}>{ISM_SOURCE.title}</PrintedLink>, read on{" "}
-            {ISM_SOURCE.readOn}. For planning guidance see{" "}
-            <PrintedLink href={ISM_SOURCE.planningUrl}>{ISM_SOURCE.planningTitle}</PrintedLink>.
-            Check the current manual before relying on this summary.
-          </p>
         </div>
       </Section>
 
-      <Section id="readiness" title="Readiness at a glance">
+      <Section id="readiness">
         <div className="keep-together grid grid-cols-[14rem_1fr] items-start gap-8">
           <ReadinessDial readiness={ready} />
           <div className="flex flex-col gap-3">
@@ -324,20 +518,11 @@ export function Report({ scan, marking }: { scan: ScanState; marking: string }) 
         </div>
       </Section>
 
-      <Section id="actions" title="Priority actions">
+      <Section id="actions">
         {actions.length === 0 ? (
           <p>Nothing in this scan needs work at priority 1 to 3.</p>
         ) : (
-          <table className="text-sm">
-            <thead>
-              <tr>
-                <th scope="col" className={`${TH} w-16`}>Priority</th>
-                <th scope="col" className={TH}>What to do</th>
-                <th scope="col" className={`${TH} w-16 text-right`}>Assets</th>
-                <th scope="col" className={`${TH} w-48`}>Services</th>
-              </tr>
-            </thead>
-            <Rows>
+          <LongTable columns={ACTION_COLUMNS} className="text-sm">
               {actions.map((action) => (
                 <tr key={`${action.priority}|${action.action}`}>
                   <td className={TD}><PriorityBadge priority={action.priority} /></td>
@@ -346,47 +531,33 @@ export function Report({ scan, marking }: { scan: ScanState; marking: string }) 
                   <td className={TD}>{action.services.map((s) => SERVICE_LABELS[s]).join(", ")}</td>
                 </tr>
               ))}
-            </Rows>
-          </table>
+          </LongTable>
         )}
       </Section>
 
-      <Section id="findings" title="Findings by service">
+      <Section id="findings">
         <p className="keep-with-next max-w-2xl text-sm">
           Every asset that needs work, at priority 1 to 3. Assets at priority 4 are in the
           appendix.
         </p>
         {groups.length === 0 && <p>No asset in this scan needs work.</p>}
         {groups.map((group) => (
-          <div key={group.service} className="flex flex-col gap-2">
+          <div key={group.service} className="flex flex-col gap-2 print:block">
             <h3 id={`findings-${group.service}`} className="font-semibold print:sr-only">
               {SERVICE_LABELS[group.service]}{" "}
               <span className="font-normal text-muted">({group.findings.length})</span>
             </h3>
-            <table aria-labelledby={`findings-${group.service}`} className="table-fixed text-sm">
-              <colgroup>
-                <col className="w-[8%]" />
-                <col className="w-[25%]" />
-                <col className="w-[23%]" />
-                <col />
-              </colgroup>
-              <thead>
-                {/* In print the service name sits in the table header, so it repeats when a
-                    long group runs on to another page. The heading above carries it on screen. */}
-                <tr aria-hidden="true" className="hidden print:table-row">
-                  <th colSpan={4} className="pb-1 text-left text-base font-semibold">
-                    {SERVICE_LABELS[group.service]}{" "}
-                    <span className="font-normal text-muted">({group.findings.length})</span>
-                  </th>
-                </tr>
-                <tr>
-                  <th scope="col" className={TH}>Priority</th>
-                  <th scope="col" className={TH}>Resource</th>
-                  <th scope="col" className={TH}>Found</th>
-                  <th scope="col" className={TH}>What to do, and why</th>
-                </tr>
-              </thead>
-              <Rows>
+            <LongTable
+              aria-labelledby={`findings-${group.service}`}
+              columns={FINDING_COLUMNS}
+              className="table-fixed text-sm"
+              title={
+                <>
+                  {SERVICE_LABELS[group.service]}{" "}
+                  <span className="font-normal text-muted">({group.findings.length})</span>
+                </>
+              }
+            >
                 {group.findings.map(({ finding, assessment }) => (
                   <tr key={finding.findingId}>
                     <td className={TD}><PriorityBadge priority={assessment.priority} /></td>
@@ -418,13 +589,12 @@ export function Report({ scan, marking }: { scan: ScanState; marking: string }) 
                     </td>
                   </tr>
                 ))}
-              </Rows>
-            </table>
+            </LongTable>
           </div>
         ))}
       </Section>
 
-      <Section id="coverage" title="Coverage and limits">
+      <Section id="coverage">
         <div className="flex max-w-2xl flex-col gap-3">
           <p>
             Anything listed here was not read, so it is missing from the figures in this report.
@@ -471,7 +641,7 @@ export function Report({ scan, marking }: { scan: ScanState; marking: string }) 
         </div>
       </Section>
 
-      <Section id="method" title="Method">
+      <Section id="method">
         <div className="flex max-w-2xl flex-col gap-3">
           <p>
             The scan used a read-only role in the account, limited to list, describe, get and
@@ -508,22 +678,12 @@ export function Report({ scan, marking }: { scan: ScanState; marking: string }) 
         </table>
       </Section>
 
-      <Section id="appendix" title="Appendix: inventory">
+      <Section id="appendix">
         <p className="text-sm">
           Every asset the scan recorded ({inventory.length}), most urgent first. The same
           inventory is available as a CycloneDX CBOM and an Excel workbook.
         </p>
-        <table className="table-fixed text-xs">
-          <thead>
-            <tr>
-              <th scope="col" className={`${TH} w-[5%]`}>P</th>
-              <th scope="col" className={`${TH} w-[17%]`}>Service</th>
-              <th scope="col" className={TH}>Resource</th>
-              <th scope="col" className={`${TH} w-[24%]`}>Asset</th>
-              <th scope="col" className={`${TH} w-[19%]`}>Quantum status</th>
-            </tr>
-          </thead>
-          <Rows>
+        <LongTable columns={INVENTORY_COLUMNS} className="table-fixed text-xs">
             {inventory.map(({ finding, assessment }) => (
               <tr key={finding.findingId}>
                 <td className={`${TD} font-mono`}>{assessment.priority}</td>
@@ -550,8 +710,7 @@ export function Report({ scan, marking }: { scan: ScanState; marking: string }) 
                 </td>
               </tr>
             ))}
-          </Rows>
-        </table>
+        </LongTable>
       </Section>
     </article>
   );
