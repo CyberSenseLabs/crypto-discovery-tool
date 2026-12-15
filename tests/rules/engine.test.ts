@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, test } from "vitest";
 import type { Assessment, Finding } from "@/lib/models";
+import { kmsAlgorithm } from "@/lib/aws/collectors/kms";
 import { assess, parseRules } from "@/lib/rules/engine";
 import { defaultRules } from "@/lib/rules/load";
 
@@ -142,6 +143,19 @@ const QUANTUM: Record<string, [Finding, Expected]> = {
   "classical-endpoint-key-exchange": [
     endpoint("elbv2", { parameter: "ELBSecurityPolicy-TLS13-1-2-2021-06" }),
     { quantumStatus: "vulnerable", priority: 1 },
+  ],
+  "unapproved-eddsa": [
+    finding({ algorithm: "EdDSA", parameter: "Ed25519" }),
+    { quantumStatus: "vulnerable", priority: 3, policyStatus: "not_approved" },
+  ],
+  "unapproved-secp256k1": [
+    finding({ algorithm: "ECDSA", parameter: "secp256k1" }),
+    { quantumStatus: "vulnerable", priority: 3, policyStatus: "not_approved" },
+  ],
+  "unapproved-sm2": [
+    // An SM2 encryption key is caught here too, before the general rules.
+    finding({ algorithm: "SM2", purpose: "encryption_at_rest", details: { keyUsage: "ENCRYPT_DECRYPT" } }),
+    { quantumStatus: "vulnerable", priority: 3, policyStatus: "not_approved" },
   ],
   "classical-key-agreement": [
     finding({ algorithm: "ECDH", parameter: "P-256", purpose: "key_exchange" }),
@@ -334,6 +348,17 @@ describe("default rules", () => {
       expect(rule.assess.recommendedAction).not.toMatch(/No change needed/);
       expect(rule.assess.recommendedAction).toMatch(/interim state/);
     }
+  });
+
+  test("keys the ISM does not approve say so, not only that they are quantum-vulnerable", () => {
+    for (const keySpec of ["ECC_NIST_EDWARDS25519", "ECC_SECG_P256K1", "SM2"]) {
+      const result = assess(finding(kmsAlgorithm(keySpec, "SIGN_VERIFY")), rules);
+      expect(result.policyStatus).toBe("not_approved");
+      expect(result.rationale).toMatch(/not an\s+ASD-approved algorithm/);
+    }
+    // ECDSA on a NIST curve stays approved until 2030.
+    const p384 = assess(finding(kmsAlgorithm("ECC_NIST_P384", "SIGN_VERIFY")), rules);
+    expect(p384).toMatchObject({ ruleId: "classical-signature", policyStatus: "approved_until_2030" });
   });
 
   test("the recommended additional VPN method is 37, never 35", () => {

@@ -360,6 +360,51 @@ quantum:
         exchange: ELBSecurityPolicy-TLS13-1-3-PQ-2025-09 on a load balancer, or a
         policy with PQ in its name on API Gateway.
 
+  # --- Algorithms the ISM does not approve today ----------------------------------
+  # Approved signature algorithms are ECDSA on NIST SP 800-186 curves, RSA and ML-DSA.
+  # These keys are quantum-vulnerable as well, but the first problem is that they are
+  # not approved at all. They come before the general classical rules so they win.
+  - id: unapproved-eddsa
+    match: { algorithm: [EdDSA] }
+    assess:
+      quantumStatus: vulnerable
+      priority: 3
+      policyStatus: not_approved
+      rationale: >-
+        Ed25519 (EdDSA) is not an ASD-approved algorithm: the ISM approves ECDSA on
+        NIST curves, RSA and ML-DSA for digital signatures. It is also broken by
+        Shor's algorithm.
+      recommendedAction: >-
+        Move signing to ML-DSA-87 (key spec ML_DSA_87). Where a classical key is
+        still needed before then, use ECDSA on a NIST curve such as P-384.
+
+  - id: unapproved-secp256k1
+    match: { parameter: [secp256k1] }
+    assess:
+      quantumStatus: vulnerable
+      priority: 3
+      policyStatus: not_approved
+      rationale: >-
+        secp256k1 is not a NIST SP 800-186 curve, so ECDSA on it is not an
+        ASD-approved algorithm. It is also broken by Shor's algorithm.
+      recommendedAction: >-
+        Where the use allows it, move signing to ML-DSA-87 (key spec ML_DSA_87), or
+        to ECDSA on a NIST curve such as P-384 in the meantime. If a blockchain
+        protocol fixes the curve, record the exception in your transition plan.
+
+  - id: unapproved-sm2
+    match: { algorithm: [SM2] }
+    assess:
+      quantumStatus: vulnerable
+      priority: 3
+      policyStatus: not_approved
+      rationale: >-
+        SM2 is not an ASD-approved algorithm for signatures, encryption or key
+        agreement. It is also broken by Shor's algorithm.
+      recommendedAction: >-
+        Replace the key with an ASD-approved algorithm: ML-DSA-87 for signatures,
+        ML-KEM-1024 for key establishment, or a symmetric key for encryption.
+
   - id: classical-key-agreement
     match: { algorithm: [ECDH, DH], purpose: [key_exchange] }
     assess:
@@ -384,7 +429,7 @@ quantum:
 
   # --- Classical signatures and certificates -------------------------------------
   - id: classical-signature
-    match: { algorithm: [RSA, ECDSA, EdDSA, ECDH, DH, SM2] }
+    match: { algorithm: [RSA, ECDSA, ECDH, DH] }
     assess:
       quantumStatus: vulnerable
       policyStatus: approved_until_2030
