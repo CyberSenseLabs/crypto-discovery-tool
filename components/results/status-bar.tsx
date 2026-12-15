@@ -1,7 +1,7 @@
 import { STATUS_DISPLAY, type QuantumStatus } from "@/lib/quantum-status";
 import { STATUS_ORDER, type StatusCounts } from "@/lib/results";
 
-/** Fill per status. Status is also always given by a glyph and label in the legend. */
+/** Fill per status. The legend pairs each fill with its label, so no status relies on colour alone. */
 const FILL: Record<QuantumStatus, string> = {
   vulnerable: "bg-vulnerable",
   hybrid_pq: "bg-hybrid",
@@ -10,14 +10,6 @@ const FILL: Record<QuantumStatus, string> = {
   symmetric_weak: "bg-neutral",
   unknown:
     "bg-[repeating-linear-gradient(135deg,var(--status-neutral)_0_2px,transparent_2px_6px)] outline outline-1 -outline-offset-1 outline-neutral",
-};
-export const GLYPH_TONE: Record<QuantumStatus, string> = {
-  vulnerable: "text-vulnerable",
-  hybrid_pq: "text-hybrid",
-  pq: "text-pq",
-  symmetric_ok: "text-neutral",
-  symmetric_weak: "text-neutral",
-  unknown: "text-neutral",
 };
 
 export const statusSummary = (counts: StatusCounts) =>
@@ -66,7 +58,7 @@ export function StatusBar({
   );
 }
 
-/** Legend and table view in one: every status with its glyph, label and count. */
+/** Legend and table view in one: every status with the bar's fill, its label and count. */
 export function StatusCountList({ counts }: { counts: StatusCounts }) {
   return (
     <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 text-sm">
@@ -75,9 +67,6 @@ export function StatusCountList({ counts }: { counts: StatusCounts }) {
           <dd className="text-right font-mono">{counts[status]}</dd>
           <dt className="flex items-baseline gap-2 text-muted">
             <StatusSwatch status={status} />
-            <span aria-hidden="true" className={`text-[0.8em] ${GLYPH_TONE[status]}`}>
-              {STATUS_DISPLAY[status].glyph}
-            </span>
             {STATUS_DISPLAY[status].label}
           </dt>
         </div>
