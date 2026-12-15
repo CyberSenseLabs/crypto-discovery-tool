@@ -110,10 +110,16 @@ describe("CloudTrail classification", () => {
   test("ML-KEM hybrids count as post-quantum", () => {
     expect(classifyKeyExchange("X25519MLKEM768")).toBe("post_quantum");
     expect(classifyKeyExchange("SecP256r1MLKEM768")).toBe("post_quantum");
-    expect(classifyKeyExchange("x25519_kyber768")).toBe("post_quantum");
+    expect(classifyKeyExchange("X25519-MLKEM768")).toBe("post_quantum");
     expect(classifyKeyExchange("secp256r1")).toBe("classical");
     expect(classifyKeyExchange("ffdhe2048")).toBe("classical");
     expect(classifyKeyExchange(null)).toBe("not_logged");
+  });
+
+  test("Kyber is the pre-standard draft, not post-quantum", () => {
+    expect(classifyKeyExchange("x25519_kyber768")).toBe("pre_standard");
+    expect(classifyKeyExchange("X25519Kyber768Draft00")).toBe("pre_standard");
+    expect(classifyKeyExchange("SecP256r1Kyber768Draft00")).toBe("pre_standard");
   });
 
   test("user agents are grouped into families", () => {

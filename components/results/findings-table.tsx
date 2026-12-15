@@ -1,8 +1,11 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import { PolicyStatusLabel } from "@/components/results/policy-status";
 import { PriorityBadge } from "@/components/results/priority-badge";
 import { AlgorithmChip } from "@/components/ui/algorithm-chip";
+import type { PolicyStatus } from "@/lib/models";
+import { POLICY_STATUSES, POLICY_STATUS_DISPLAY } from "@/lib/policy-status";
 import { STATUS_DISPLAY, type QuantumStatus } from "@/lib/quantum-status";
 import {
   PRIORITY_LABELS,
@@ -19,8 +22,14 @@ export interface FindingFilters {
   service: ServiceId | "all";
   priority: Priority | "all";
   status: QuantumStatus | "all";
+  policy: PolicyStatus | "all";
 }
-export const NO_FILTERS: FindingFilters = { service: "all", priority: "all", status: "all" };
+export const NO_FILTERS: FindingFilters = {
+  service: "all",
+  priority: "all",
+  status: "all",
+  policy: "all",
+};
 
 const PAGE = 100;
 const EXPOSURE = { internet: "Internet-facing", internal: "Internal", unknown: "Not known" };
@@ -75,7 +84,8 @@ export function FindingsTable({
     ({ finding, assessment }) =>
       (filters.service === "all" || finding.service === filters.service) &&
       (filters.priority === "all" || assessment.priority === filters.priority) &&
-      (filters.status === "all" || assessment.quantumStatus === filters.status),
+      (filters.status === "all" || assessment.quantumStatus === filters.status) &&
+      (filters.policy === "all" || assessment.policyStatus === filters.policy),
   );
   const filtered = visible.length !== findings.length;
 
@@ -118,6 +128,16 @@ export function FindingsTable({
           options={[
             { value: "all", label: "All statuses" },
             ...STATUS_ORDER.map((s) => ({ value: s, label: STATUS_DISPLAY[s].label })),
+          ]}
+        />
+        <Filter
+          id="filter-policy"
+          label="ISM status"
+          value={filters.policy}
+          onChange={(policy) => onFiltersChange({ ...filters, policy })}
+          options={[
+            { value: "all", label: "All ISM statuses" },
+            ...POLICY_STATUSES.map((s) => ({ value: s, label: POLICY_STATUS_DISPLAY[s].label })),
           ]}
         />
         {filtered && (
@@ -169,6 +189,9 @@ export function FindingsTable({
                   </td>
                   <td className="px-4 py-3">
                     <AlgorithmChip name={assetName(finding)} status={assessment.quantumStatus} />
+                    <p className="mt-1.5 text-xs">
+                      <PolicyStatusLabel status={assessment.policyStatus} />
+                    </p>
                     {assessment.classicalStatus !== "ok" && (
                       <p className="mt-1.5 text-xs text-vulnerable">
                         <span aria-hidden="true">▲ </span>

@@ -25,7 +25,7 @@ describe("report helpers", () => {
   test("summary counts come from the scan", () => {
     const summary = reportSummary(scan);
     expect(summary.assets).toBe(scan.findings.length);
-    expect(summary.readiness).toMatchObject({ percent: 33, ready: 4, total: 12 });
+    expect(summary.readiness).toMatchObject({ percent: 16, ready: 2, total: 12 });
     expect(summary.quantumVulnerable).toBe(
       scan.findings.filter((f) => f.assessment.quantumStatus === "vulnerable").length,
     );
@@ -36,7 +36,8 @@ describe("report helpers", () => {
 
   test("summary sentences state readiness, priorities and incomplete coverage", () => {
     const sentences = summarySentences(reportSummary(scan));
-    expect(sentences[0]).toBe("4 of 12 in-transit endpoints (33%) offer post-quantum key exchange.");
+    expect(sentences[0]).toBe("2 of 12 in-transit endpoints (16%) are post-quantum ready: they offer post-quantum key exchange and accept nothing older than TLS 1.3.");
+    expect(sentences[1]).toMatch(/^1 of \d+ customer-managed signing keys and certificates use ML-DSA-65 or ML-DSA-87 \(\d+%\)\.$/);
     expect(sentences.join(" ")).toMatch(/priority 1 \(fix first\)/);
     expect(sentences.at(-1)).toMatch(/^Coverage is incomplete: 1 service and 1 individual resource/);
   });
@@ -120,6 +121,10 @@ describe("report from the example scan", () => {
     render(<Report scan={scan} marking="" />);
     const why = screen.getByRole("region", { name: "Why this matters" });
     expect(why.textContent).toMatch(/will not be approved\s+beyond 2030/);
+    expect(why.textContent).toMatch(/ML-KEM-768 and ML-DSA-65 are\s+approved only until 2030/);
+    expect(why.textContent).toMatch(/plan by the end\s+of 2026/);
+    expect(why.textContent).toMatch(/started the transition by the end of 2028/);
+    expect(why.textContent).toMatch(/complete it by the end\s+of 2030/);
     const link = within(why).getByRole("link", { name: ISM_SOURCE.title });
     expect(link.getAttribute("href")).toBe(ISM_SOURCE.url);
     expect(within(why).getByText(`(${ISM_SOURCE.url})`)).toBeDefined();
@@ -130,12 +135,27 @@ describe("report from the example scan", () => {
     render(<Report scan={scan} marking="" />);
     const section = screen.getByRole("region", { name: "Readiness at a glance" });
     expect(
-      within(section).getByRole("img", { name: /^33% ready: 4 of 12 in-transit endpoints/ }),
+      within(section).getByRole("img", { name: /^16% ready: 2 of 12 in-transit endpoints are post-quantum ready/ }),
     ).toBeDefined();
     expect(section.textContent).toMatch(/rounded down, so 100% means\s+every endpoint/);
+    expect(section.textContent).toMatch(/accept nothing older than TLS\s+1\.3/);
+    expect(section.textContent).toMatch(/covers key exchange only/);
+    expect(within(section).getByRole("heading", { name: "Signatures and certificates" })).toBeDefined();
+    expect(section.textContent).toMatch(/not counted, because AWS chooses the algorithm/);
+    expect(section.textContent).toMatch(/also accept TLS 1\.2 or earlier/);
     const cloudfront = within(section).getByText("CloudFront").closest("tr")!;
-    expect(within(cloudfront).getAllByRole("cell").map((c) => c.textContent)).toEqual(["CloudFront", "2", "2"]);
+    expect(within(cloudfront).getAllByRole("cell").map((c) => c.textContent)).toEqual(["CloudFront", "1", "2"]);
     expect(within(section).getByText("X25519MLKEM768")).toBeDefined();
+  });
+
+  test("shows each asset's ISM status, with the totals", () => {
+    render(<Report scan={scan} marking="" />);
+    const section = screen.getByRole("region", { name: "Readiness at a glance" });
+    expect(within(section).getByRole("heading", { name: "All assets against the ISM" })).toBeDefined();
+    const findings = screen.getByRole("region", { name: "Findings by service" });
+    expect(within(findings).getAllByText("ISM-approved until 2030").length).toBeGreaterThan(0);
+    const appendix = screen.getByRole("region", { name: "Appendix: inventory" });
+    expect(within(appendix).getAllByText("Meets the ISM 2030 target").length).toBeGreaterThan(0);
   });
 
   test("lists every priority action, not only the first five", () => {
@@ -272,10 +292,10 @@ describe("report cover and overview", () => {
     render(<Report scan={scan} marking="" />);
     const summary = reportSummary(scan);
     const figure = screen.getByRole("figure", { name: /Overview of the scan/ });
-    expect(within(figure).getByText("33%")).toBeTruthy();
+    expect(within(figure).getByText("16%")).toBeTruthy();
     expect(
       within(figure).getByRole("img", {
-        name: "4 of 12 endpoints offer post-quantum key exchange",
+        name: "2 of 12 endpoints are post-quantum ready",
       }),
     ).toBeTruthy();
     for (const priority of [1, 2, 3, 4] as const) {

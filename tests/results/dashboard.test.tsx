@@ -2,7 +2,7 @@ import { beforeAll, describe, expect, test } from "vitest";
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import { Dashboard } from "@/components/results/dashboard";
 import { dialPoints } from "@/components/results/readiness-dial";
-import { readiness } from "@/lib/readiness";
+import { notReadyReason, readiness, signatureReadiness } from "@/lib/readiness";
 import {
   assetName,
   countsByService,
@@ -21,11 +21,67 @@ beforeAll(async () => {
 });
 
 describe("readiness score", () => {
-  test("is the share of in-transit endpoints offering post-quantum key exchange", () => {
+  const byName = (name: string) => scan.findings.find((f) => f.finding.resourceName === name)!;
+  /** A copy of a hybrid endpoint from the example scan with some fields changed. */
+  const variant = (
+    base: AssessedFinding,
+    finding: Partial<AssessedFinding["finding"]>,
+    assessment: Partial<AssessedFinding["assessment"]> = {},
+  ): AssessedFinding => ({
+    finding: { ...base.finding, ...finding },
+    assessment: { ...base.assessment, ...assessment },
+  });
+
+  test("is the share of in-transit endpoints that are post-quantum ready", () => {
     const result = readiness(scan.findings);
-    expect(result).toMatchObject({ percent: 33, ready: 4, total: 12 });
-    expect(result.byService).toContainEqual({ service: "cloudfront", ready: 2, total: 2 });
+    expect(result).toMatchObject({ percent: 16, ready: 2, total: 12 });
+    // One distribution is TLS 1.3 only; the other still accepts TLS 1.0.
+    expect(result.byService).toContainEqual({ service: "cloudfront", ready: 1, total: 2 });
     expect(result.byService).toContainEqual({ service: "vpn", ready: 0, total: 2 });
+    expect(result.notReady).toContainEqual({ reason: "older_tls", count: 2 });
+    expect(result.notReady.reduce((sum, row) => sum + row.count, 0)).toBe(10);
+  });
+
+  test("a hybrid endpoint that also accepts TLS 1.2 or earlier is not ready", () => {
+    const listener = byName("public-web:443");
+    expect(listener.assessment.quantumStatus).toBe("hybrid_pq");
+    expect(notReadyReason(listener)).toBeNull();
+    expect(notReadyReason(variant(listener, { protocolVersion: "TLSv1.2" }))).toBe("older_tls");
+    expect(notReadyReason(variant(listener, { protocolVersion: "TLSv1" }))).toBe("older_tls");
+    // The lowest version could not be read: not taken on trust.
+    expect(notReadyReason(variant(listener, { protocolVersion: null }))).toBe("older_tls");
+    expect(notReadyReason(variant(listener, {}, { quantumStatus: "vulnerable" }))).toBe("no_post_quantum");
+  });
+
+  test("a CloudFront distribution is ready only on a TLS 1.3-only security policy", () => {
+    const distribution = byName("cdn.example.com");
+    expect(distribution.finding.parameter).toBe("TLSv1.3_2025");
+    expect(notReadyReason(distribution)).toBeNull();
+    for (const policy of ["TLSv1.2_2021", "TLSv1.2_2025", "TLSv1"]) {
+      const older = variant(distribution, { parameter: policy, protocolVersion: policy.split("_")[0] });
+      expect(notReadyReason(older)).toBe("older_tls");
+    }
+    // A policy name the tool does not know is not counted, whatever version it claims.
+    expect(notReadyReason(variant(distribution, { parameter: "TLSv1.3_2099" }))).toBe("older_tls");
+  });
+
+  test("a VPN tunnel is ready only when ML-KEM is required on both phases", () => {
+    const tunnel = scan.findings.find((f) => f.finding.service === "vpn")!;
+    const hybrid = (details: Record<string, unknown>) =>
+      variant(tunnel, { details: { ...tunnel.finding.details, ...details } }, { quantumStatus: "hybrid_pq" });
+
+    expect(notReadyReason(tunnel)).toBe("no_post_quantum");
+    expect(
+      notReadyReason(hybrid({ additionalKeyExchanges: [37], phase1MlKemRequired: true, phase2MlKemRequired: true })),
+    ).toBeNull();
+    expect(
+      notReadyReason(hybrid({ additionalKeyExchanges: [37], phase1MlKemRequired: true, phase2MlKemRequired: false })),
+    ).toBe("vpn_not_required");
+    expect(notReadyReason(hybrid({ additionalKeyExchanges: [36] }))).toBe("vpn_not_required");
+    // ML-KEM-512 is not approved, even when the round is required.
+    expect(
+      notReadyReason(hybrid({ additionalKeyExchanges: [35, 37], phase1MlKemRequired: true, phase2MlKemRequired: true })),
+    ).toBe("ml_kem_512");
   });
 
   test("ignores keys, certificates and storage", () => {
@@ -35,11 +91,11 @@ describe("readiness score", () => {
   });
 
   test("rounds down, so 100 means every endpoint", () => {
-    const endpoints = scan.findings.filter((f) => f.finding.service === "cloudfront");
+    const ready = byName("cdn.example.com");
     const classical = scan.findings.find((f) => f.finding.service === "transfer")!;
-    const many: AssessedFinding[] = [...Array.from({ length: 199 }, () => endpoints[0]), classical];
+    const many: AssessedFinding[] = [...Array.from({ length: 199 }, () => ready), classical];
     expect(readiness(many).percent).toBe(99);
-    expect(readiness(endpoints).percent).toBe(100);
+    expect(readiness([ready, ready]).percent).toBe(100);
   });
 
   test("the dial never rounds a partial result to none or all", () => {
@@ -47,6 +103,59 @@ describe("readiness score", () => {
     expect(dialPoints(1, 1000)).toEqual({ points: 48, lit: 1 });
     expect(dialPoints(999, 1000)).toEqual({ points: 48, lit: 47 });
     expect(dialPoints(0, 1000)).toEqual({ points: 48, lit: 0 });
+  });
+});
+
+describe("signature readiness", () => {
+  const asset = (
+    algorithm: string,
+    parameter: string,
+    over: Partial<AssessedFinding["finding"]> = {},
+  ): AssessedFinding => {
+    const base = scan.findings.find((f) => f.finding.resourceName === "alias/release-signing-pq")!;
+    return { ...base, finding: { ...base.finding, algorithm, parameter, ...over } };
+  };
+
+  test("is the share of customer-managed signing keys and certificates on ML-DSA-65 or 87", () => {
+    const figure = signatureReadiness(scan.findings);
+    const own = scan.findings.filter(
+      (f) => f.finding.purpose === "signature" && f.finding.managedBy === "customer",
+    );
+    const aws = scan.findings.filter(
+      (f) => f.finding.purpose === "signature" && f.finding.managedBy === "aws",
+    );
+    // The example scan has one ML-DSA-65 key among its signing keys and certificates.
+    expect(figure).toMatchObject({ ready: 1, total: own.length, awsManaged: aws.length });
+    expect(own.length).toBeGreaterThan(3);
+    expect(aws.length).toBeGreaterThan(0);
+    expect(figure.percent).toBe(Math.floor(100 / own.length));
+  });
+
+  test("ML-DSA-44 and classical algorithms do not count; AWS-managed assets are left out", () => {
+    const mixed = [
+      asset("ML-DSA", "87"),
+      asset("ML-DSA", "65", { assetType: "certificate" }),
+      asset("ML-DSA", "44"),
+      asset("RSA", "4096"),
+      asset("ECDSA", "P-384", { assetType: "certificate", managedBy: "aws" }),
+      // Not a signature asset at all.
+      asset("ML-KEM", "1024", { purpose: "key_exchange" }),
+    ];
+    expect(signatureReadiness(mixed)).toEqual({ percent: 50, ready: 2, total: 4, awsManaged: 1 });
+    expect(signatureReadiness([asset("ML-DSA", "87"), asset("ML-DSA", "87")]).percent).toBe(100);
+    expect(signatureReadiness([])).toEqual({ percent: null, ready: 0, total: 0, awsManaged: 0 });
+  });
+
+  test("the dashboard shows the figure beside the key exchange headline", () => {
+    render(<Dashboard scan={scan} />);
+    const figure = signatureReadiness(scan.findings);
+    expect(screen.getByRole("heading", { name: "Signatures and certificates" })).toBeDefined();
+    expect(
+      screen.getByRole("img", {
+        name: `1 of ${figure.total} customer-managed signing keys and certificates use ML-DSA-65 or ML-DSA-87`,
+      }),
+    ).toBeDefined();
+    expect(screen.getByText(/AWS-managed certificates? (is|are)/)).toBeDefined();
   });
 });
 
@@ -84,7 +193,7 @@ describe("result helpers", () => {
 
   test("CloudTrail rows are merged across regions and principals", () => {
     const summary = keyExchangeSummary(scan.cloudTrail.rows);
-    expect(summary.byClass).toEqual({ post_quantum: 14, classical: 15, not_logged: 4 });
+    expect(summary.byClass).toEqual({ post_quantum: 14, pre_standard: 0, classical: 15, not_logged: 4 });
     expect(summary.total).toBe(33);
     expect(summary.top[0]).toMatchObject({ keyExchange: "X25519MLKEM768", count: 14 });
   });
@@ -96,7 +205,7 @@ describe("dashboard from the example scan", () => {
 
     expect(
       screen.getByRole("img", {
-        name: "33% ready: 4 of 12 in-transit endpoints offer post-quantum key exchange.",
+        name: "16% ready: 2 of 12 in-transit endpoints are post-quantum ready.",
       }),
     ).toBeDefined();
     expect(screen.getByRole("heading", { name: "Priority actions" })).toBeDefined();
@@ -129,6 +238,18 @@ describe("dashboard from the example scan", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Clear filters" }));
     expect(rows()).toBe(total);
+  });
+
+  test("shows where assets stand against the ISM and filters the table by it", () => {
+    render(<Dashboard scan={scan} />);
+    expect(screen.getByRole("heading", { name: "Assets against the ISM" })).toBeDefined();
+    const notApproved = scan.findings.filter((f) => f.assessment.policyStatus === "not_approved").length;
+    expect(notApproved).toBeGreaterThan(0);
+
+    fireEvent.change(screen.getByLabelText("ISM status"), { target: { value: "not_approved" } });
+    expect(screen.getByText(`${notApproved} of ${scan.findings.length} assets`)).toBeDefined();
+    const table = screen.getAllByRole("table").at(-1)!;
+    expect(within(table).getAllByText("Not ISM-approved today").length).toBe(notApproved);
   });
 
   test("a priority action filters the table to that priority", () => {

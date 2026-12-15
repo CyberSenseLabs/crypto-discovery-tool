@@ -81,12 +81,14 @@ describe("workbook contents", () => {
     const cover = sheet("Cover").rows;
     const find = (label: string) => cover.find((row) => row[0] === label)?.[1];
     expect(find("AWS account")).toBe("123456789012");
-    expect(find("Readiness")).toBe("33%");
+    expect(find("Readiness")).toBe("16%");
     expect(find("Data source")).toBe("demonstration data");
     expect(find("ISM check")).toMatch(/Not yet verified/);
     expect(find("CBOM serial number")).toBe(bom.serialNumber);
     expect(find("Keys")).toBe(count("related-crypto-material"));
-    expect(cover.flat()).toContain("4 of 12 in-transit endpoints offer post-quantum key exchange");
+    expect(cover.flat()).toContain("2 of 12 in-transit endpoints are post-quantum ready");
+    expect(String(find("Signatures and certificates"))).toMatch(/^\d+%$/);
+    expect(cover.flat().join(" ")).toMatch(/1 of \d+ customer-managed signing keys and certificates use ML-DSA-65 or ML-DSA-87/);
   });
 
   test("the coverage sheet lists what was not read", () => {

@@ -48,10 +48,25 @@ export const QUANTUM_STATUS_VALUES = [
   "unknown",
 ] as const;
 
+/**
+ * Where a setting stands against the ASD ISM Guidelines for cryptography:
+ *   meets_target         an algorithm and strength the ISM keeps approving past 2030
+ *   approved_until_2030  approved today, but the ISM withdraws approval after 2030
+ *   not_approved         not an approved algorithm, parameter set or protocol today
+ *   not_assessed         the rules do not say
+ */
+export const POLICY_STATUS_VALUES = [
+  "not_approved",
+  "approved_until_2030",
+  "meets_target",
+  "not_assessed",
+] as const;
+export type PolicyStatus = (typeof POLICY_STATUS_VALUES)[number];
+
 export const AssessmentSchema = z.object({
   quantumStatus: z.enum(QUANTUM_STATUS_VALUES),
   classicalStatus: z.enum(["ok", "weak", "deprecated"]),
-  policyStatus: z.string(),
+  policyStatus: z.enum(POLICY_STATUS_VALUES),
   priority: z.union([z.literal(1), z.literal(2), z.literal(3), z.literal(4)]),
   rationale: z.string(),
   recommendedAction: z.string(),

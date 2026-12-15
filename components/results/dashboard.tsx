@@ -7,11 +7,14 @@ import {
   NO_FILTERS,
   type FindingFilters,
 } from "@/components/results/findings-table";
+import { PolicyCountList } from "@/components/results/policy-status";
 import { PriorityBadge } from "@/components/results/priority-badge";
 import { ReadinessDial } from "@/components/results/readiness-dial";
+import { SignatureReadinessPanel } from "@/components/results/signature-readiness";
 import { StatusBar, StatusCountList } from "@/components/results/status-bar";
 import { GAP_REASONS } from "@/components/scan-grid";
-import { readiness } from "@/lib/readiness";
+import { policyCounts } from "@/lib/policy-status";
+import { readiness, signatureReadiness } from "@/lib/readiness";
 import {
   SERVICE_LABELS,
   countsByService,
@@ -24,6 +27,12 @@ import { scanGaps, skippedResources, type ScanState } from "@/lib/scan/state";
 
 const KEY_EXCHANGE_CLASS = {
   post_quantum: { label: "Post-quantum or hybrid", fill: "bg-pq", glyph: "●", tone: "text-pq" },
+  pre_standard: {
+    label: "Pre-standard Kyber",
+    fill: "bg-hybrid",
+    glyph: "◆",
+    tone: "text-hybrid",
+  },
   classical: { label: "Classical", fill: "bg-vulnerable", glyph: "▲", tone: "text-vulnerable" },
   not_logged: {
     label: "Not logged by the service",
@@ -32,7 +41,7 @@ const KEY_EXCHANGE_CLASS = {
     tone: "text-neutral",
   },
 } as const;
-const CLASS_ORDER = ["classical", "not_logged", "post_quantum"] as const;
+const CLASS_ORDER = ["classical", "pre_standard", "not_logged", "post_quantum"] as const;
 
 function Section({
   title,
@@ -77,7 +86,10 @@ export function Dashboard({ scan }: { scan: ScanState }) {
   return (
     <div className="flex flex-col gap-10">
       <div className="grid gap-10 lg:grid-cols-[20rem_minmax(0,1fr)] lg:items-start">
-        <ReadinessDial readiness={ready} />
+        <div className="flex flex-col gap-8">
+          <ReadinessDial readiness={ready} />
+          <SignatureReadinessPanel figure={signatureReadiness(scan.findings)} />
+        </div>
 
         <div className="flex flex-col gap-4">
           <h2 className="display text-xl">Priority actions</h2>
@@ -143,6 +155,13 @@ export function Dashboard({ scan }: { scan: ScanState }) {
             </tbody>
           </table>
         </div>
+      </Section>
+
+      <Section
+        title="Assets against the ISM"
+        note="Where each asset stands against the ASD Information Security Manual, Guidelines for cryptography. Use the ISM status filter in the findings table to list them."
+      >
+        <PolicyCountList counts={policyCounts(scan.findings)} />
       </Section>
 
       <Section

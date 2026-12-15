@@ -106,7 +106,7 @@ export interface KeyExchangeSummary {
 }
 
 export function keyExchangeSummary(rows: CloudTrailRow[], limit = 8): KeyExchangeSummary {
-  const byClass = { post_quantum: 0, classical: 0, not_logged: 0 };
+  const byClass = { post_quantum: 0, pre_standard: 0, classical: 0, not_logged: 0 };
   const merged = new Map<string, KeyExchangeSummary["top"][number]>();
   for (const row of rows) {
     byClass[row.keyExchangeClass] += row.count;
@@ -125,7 +125,7 @@ export function keyExchangeSummary(rows: CloudTrailRow[], limit = 8): KeyExchang
     }
   }
   return {
-    total: byClass.post_quantum + byClass.classical + byClass.not_logged,
+    total: byClass.post_quantum + byClass.pre_standard + byClass.classical + byClass.not_logged,
     byClass,
     top: [...merged.values()].sort((a, b) => b.count - a.count).slice(0, limit),
   };

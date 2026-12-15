@@ -1,4 +1,10 @@
-import { readiness, type Readiness } from "@/lib/readiness";
+import {
+  readiness,
+  signatureReadiness,
+  signatureReadinessSentence,
+  type Readiness,
+  type SignatureReadiness,
+} from "@/lib/readiness";
 import { sortFindings, type Priority } from "@/lib/results";
 import { SCAN_SERVICES, type ServiceId } from "@/lib/scan/services";
 import { scanGaps, skippedResources, type AssessedFinding, type ScanState } from "@/lib/scan/state";
@@ -11,7 +17,7 @@ export const ISM_SOURCE = {
   url: "https://www.cyber.gov.au/ism/latest/guidelines-for-cryptography",
   planningTitle: "ASD, Planning for post-quantum cryptography",
   planningUrl: "https://www.cyber.gov.au/publication/planning-for-post-quantum-cryptography",
-  readOn: "14 December 2026",
+  readOn: "15 December 2026",
 } as const;
 
 /**
@@ -33,6 +39,7 @@ export interface ReportSummary {
   brokenToday: number;
   byPriority: Record<Priority, number>;
   readiness: Readiness;
+  signatures: SignatureReadiness;
   servicesNotRead: number;
   resourcesNotRead: number;
 }
@@ -52,6 +59,7 @@ export function reportSummary(scan: ScanState): ReportSummary {
     brokenToday,
     byPriority,
     readiness: readiness(scan.findings),
+    signatures: signatureReadiness(scan.findings),
     servicesNotRead: scanGaps(scan).length,
     resourcesNotRead: skippedResources(scan),
   };
@@ -84,8 +92,10 @@ export function summarySentences(summary: ReportSummary): string[] {
   sentences.push(
     ready.percent === null
       ? "The scan found no in-transit endpoints, so there is no readiness figure."
-      : `${ready.ready} of ${plural(ready.total, "in-transit endpoint", "in-transit endpoints")} (${ready.percent}%) offer post-quantum key exchange.`,
+      : `${ready.ready} of ${plural(ready.total, "in-transit endpoint", "in-transit endpoints")} (${ready.percent}%) are post-quantum ready: they offer post-quantum key exchange and accept nothing older than TLS 1.3.`,
   );
+  const signatures = signatureReadinessSentence(summary.signatures);
+  if (signatures) sentences.push(signatures);
   sentences.push(
     `The scan recorded ${plural(summary.assets, "cryptographic asset", "cryptographic assets")}, of which ${summary.quantumVulnerable} ${summary.quantumVulnerable === 1 ? "relies" : "rely"} on algorithms a future quantum computer could break.`,
   );

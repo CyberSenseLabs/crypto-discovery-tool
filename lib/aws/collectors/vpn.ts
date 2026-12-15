@@ -1,9 +1,36 @@
-import { DescribeVpnConnectionsCommand, EC2Client } from "@aws-sdk/client-ec2";
+import {
+  DescribeVpnConnectionsCommand,
+  EC2Client,
+  type VpnAdditionalKeyExchange,
+} from "@aws-sdk/client-ec2";
 import { makeFinding, type Collector } from "@/lib/aws/collectors/shared";
 import type { Finding } from "@/lib/models";
 
 const values = <T extends { Value?: string | number }>(list: T[] | undefined) =>
   (list ?? []).map((item) => item.Value).filter((v) => v !== undefined) as (string | number)[];
+
+/** IKEv2 additional key exchange methods that are ML-KEM: 35 (512), 36 (768), 37 (1024). */
+const ML_KEM_METHODS = new Set([35, 36, 37]);
+
+/** Every method a phase's additional rounds (RFC 9370) permit. */
+const roundMethods = (rounds: VpnAdditionalKeyExchange[] | undefined) =>
+  (rounds ?? []).flatMap((round) => values(round.KeyExchangeMethods));
+
+/**
+ * True when a phase cannot complete without ML-KEM: it has a round marked required
+ * whose only permitted methods are ML-KEM. An optional round, or a required round
+ * that also permits a Diffie-Hellman group, lets the tunnel come up without it.
+ */
+export function mlKemRequired(rounds: VpnAdditionalKeyExchange[] | undefined): boolean {
+  return (rounds ?? []).some((round) => {
+    const methods = values(round.KeyExchangeMethods).map(Number);
+    return (
+      round.Requirement === "required" &&
+      methods.length > 0 &&
+      methods.every((method) => ML_KEM_METHODS.has(method))
+    );
+  });
+}
 
 export const vpnCollector: Collector = {
   id: "vpn",
@@ -24,10 +51,8 @@ export const vpnCollector: Collector = {
          * below are ever read, and the response object is not passed on.
          */
         const dhGroups = values(tunnel.Phase1DHGroupNumbers);
-        const additional = [
-          ...(tunnel.Phase1AdditionalKeyExchanges ?? []),
-          ...(tunnel.Phase2AdditionalKeyExchanges ?? []),
-        ].flatMap((round) => values(round.KeyExchangeMethods));
+        const phase1Additional = roundMethods(tunnel.Phase1AdditionalKeyExchanges);
+        const phase2Additional = roundMethods(tunnel.Phase2AdditionalKeyExchanges);
 
         findings.push(
           makeFinding(ctx, "vpn", {
@@ -50,7 +75,12 @@ export const vpnCollector: Collector = {
               phase2Integrity: values(tunnel.Phase2IntegrityAlgorithms),
               phase1DhGroups: dhGroups,
               phase2DhGroups: values(tunnel.Phase2DHGroupNumbers),
-              additionalKeyExchanges: additional,
+              // Both phases together, then each phase on its own.
+              additionalKeyExchanges: [...new Set([...phase1Additional, ...phase2Additional])],
+              phase1AdditionalKeyExchanges: phase1Additional,
+              phase2AdditionalKeyExchanges: phase2Additional,
+              phase1MlKemRequired: mlKemRequired(tunnel.Phase1AdditionalKeyExchanges),
+              phase2MlKemRequired: mlKemRequired(tunnel.Phase2AdditionalKeyExchanges),
               state: connection.State ?? null,
             },
           }),

@@ -10,7 +10,8 @@ export interface CloudTrailRow {
   eventSource: string;
   /** The logged key exchange group, or null when the service does not log it. */
   keyExchange: string | null;
-  keyExchangeClass: "post_quantum" | "classical" | "not_logged";
+  /** "pre_standard" is Kyber, the draft of ML-KEM that came before FIPS 203. */
+  keyExchangeClass: "post_quantum" | "pre_standard" | "classical" | "not_logged";
   tlsVersion: string;
   userAgentFamily: string;
   principal: string;

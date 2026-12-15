@@ -127,9 +127,13 @@ describe("CBOM from the example scan", () => {
 
   test("records readiness, the rules version and what was not read", () => {
     const meta = bom.metadata.properties;
-    expect(value(meta, "readiness:percent")).toBe("33");
-    expect(value(meta, "readiness:endpointsReady")).toBe("4");
+    expect(value(meta, "readiness:percent")).toBe("16");
+    expect(value(meta, "readiness:endpointsReady")).toBe("2");
+    expect(value(meta, "readiness:definition")).toMatch(/nothing older than TLS 1\.3.*required on both phases.*ML-KEM-512/);
     expect(value(meta, "readiness:endpointsTotal")).toBe("12");
+    expect(value(meta, "signatureReadiness:ready")).toBe("1");
+    expect(Number(value(meta, "signatureReadiness:total"))).toBeGreaterThan(3);
+    expect(value(meta, "signatureReadiness:definition")).toMatch(/ML-DSA-65 or ML-DSA-87.*AWS-managed/);
     expect(value(meta, "rulesVersion")).toBe("0.1.0");
     expect(value(meta, "ismVersion")).toBe("not verified");
     expect(value(meta, "dataSource")).toBe("demonstration data");

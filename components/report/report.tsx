@@ -1,10 +1,13 @@
+import { PolicyCountList, PolicyStatusLabel } from "@/components/results/policy-status";
 import { PriorityBadge } from "@/components/results/priority-badge";
 import { ReadinessDial } from "@/components/results/readiness-dial";
+import { SignatureReadinessPanel } from "@/components/results/signature-readiness";
 import { StatusBar, StatusCountList } from "@/components/results/status-bar";
 import { GAP_REASONS } from "@/components/scan-grid";
 import { SummaryOverview } from "@/components/report/summary-overview";
 import { AlgorithmChip } from "@/components/ui/algorithm-chip";
 import { LatticeMark } from "@/components/ui/lattice-mark";
+import { POLICY_STATUS_DISPLAY, policyCounts } from "@/lib/policy-status";
 import { STATUS_DISPLAY } from "@/lib/quantum-status";
 import {
   ISM_SOURCE,
@@ -36,6 +39,7 @@ const PRIORITY_MEANING: Record<Priority, string> = {
 };
 const KEY_EXCHANGE_LABEL = {
   post_quantum: "Post-quantum or hybrid",
+  pre_standard: "Pre-standard Kyber",
   classical: "Classical",
   not_logged: "Not logged by the service",
 } as const;
@@ -219,14 +223,20 @@ export function Report({ scan, marking }: { scan: ScanState; marking: string }) 
             The ASD Information Security Manual says DH, ECDH, ECDSA and RSA will not be approved
             beyond 2030. It approves ML-KEM for key establishment and ML-DSA for digital
             signatures, prefers ML-KEM-1024 and ML-DSA-87, and expects a post-quantum transition
-            plan to be developed, implemented and maintained. It also withdraws approval of
-            AES-128, AES-192, SHA-224 and SHA-256 after 2030.
+            plan to be developed, implemented and maintained. ML-KEM-768 and ML-DSA-65 are
+            approved only until 2030, and ML-KEM-512 and ML-DSA-44 are not approved at all. The
+            manual also withdraws approval of AES-128, AES-192, SHA-224 and SHA-256 after 2030.
+          </p>
+          <p>
+            ASD&apos;s planning guidance sets three milestones: have a transition plan by the end
+            of 2026, have started the transition by the end of 2028, and complete it by the end
+            of 2030.
           </p>
           <p>
             The manual does not recommend hybrid schemes, which pair a traditional algorithm with
             a post-quantum one, but does not prohibit them. Most AWS services offer post-quantum
-            key exchange as a hybrid today, and this report counts a hybrid endpoint as offering
-            post-quantum key exchange.
+            key exchange as a hybrid today. This report counts a hybrid endpoint towards
+            readiness, and treats hybrid as an interim state on the way to ML-KEM alone.
           </p>
           <p className="text-sm">
             Source: <PrintedLink href={ISM_SOURCE.url}>{ISM_SOURCE.title}</PrintedLink>, read on{" "}
@@ -244,15 +254,21 @@ export function Report({ scan, marking }: { scan: ScanState; marking: string }) 
             <p className="text-sm">
               Readiness is the percentage of in-transit endpoints (load balancer listeners,
               CloudFront distributions, API Gateway domains, VPN tunnels and Transfer Family
-              servers) that offer post-quantum key exchange. It is rounded down, so 100% means
-              every endpoint.
+              servers) that offer post-quantum key exchange and accept nothing older than TLS
+              1.3, the only version with post-quantum key exchange. A VPN tunnel counts only
+              when an ML-KEM round is required on both phases, and ML-KEM-512 does not count.
+              It is rounded down, so 100% means every endpoint.
+            </p>
+            <p className="text-sm">
+              The figure covers key exchange only. Signatures and certificates have their own
+              figure below.
             </p>
             {ready.byService.length > 0 && (
               <table className="text-sm">
                 <thead>
                   <tr>
                     <th scope="col" className={TH}>Service</th>
-                    <th scope="col" className={`${TH} text-right`}>Offer post-quantum</th>
+                    <th scope="col" className={`${TH} text-right`}>Ready</th>
                     <th scope="col" className={`${TH} text-right`}>Endpoints</th>
                   </tr>
                 </thead>
@@ -270,10 +286,19 @@ export function Report({ scan, marking }: { scan: ScanState; marking: string }) 
           </div>
         </div>
 
+        <div className="keep-together max-w-2xl">
+          <SignatureReadinessPanel figure={summary.signatures} />
+        </div>
+
         <div className="keep-together flex flex-col gap-3">
           <h3 className="font-semibold">All assets by quantum status</h3>
           <StatusBar counts={counts} scale={Math.max(1, scan.findings.length)} label="All assets" />
           <StatusCountList counts={counts} />
+        </div>
+
+        <div className="keep-together flex flex-col gap-3">
+          <h3 className="font-semibold">All assets against the ISM</h3>
+          <PolicyCountList counts={policyCounts(scan.findings)} />
         </div>
 
         <div className="keep-together flex flex-col gap-3">
@@ -289,6 +314,8 @@ export function Report({ scan, marking }: { scan: ScanState; marking: string }) 
                 AWS APIs, {exchange.byClass.post_quantum} negotiated post-quantum or hybrid key
                 exchange, {exchange.byClass.classical} classical, and{" "}
                 {exchange.byClass.not_logged} were not logged by the service.
+                {exchange.byClass.pre_standard > 0 &&
+                  ` ${exchange.byClass.pre_standard} used Kyber, the pre-standard draft of ML-KEM, which is not an approved algorithm.`}
               </p>
               <table className="text-sm">
                 <thead>
@@ -399,6 +426,8 @@ export function Report({ scan, marking }: { scan: ScanState; marking: string }) 
                         {STATUS_DISPLAY[assessment.quantumStatus].label}
                         {CLASSICAL[assessment.classicalStatus] &&
                           `. ${CLASSICAL[assessment.classicalStatus]}`}
+                        <br />
+                        <PolicyStatusLabel status={assessment.policyStatus} />
                       </span>
                     </td>
                     <td className={TD}>
@@ -448,8 +477,8 @@ export function Report({ scan, marking }: { scan: ScanState; marking: string }) 
           <h3 className="mt-2 font-semibold">What this scan cannot see</h3>
           <ul className="flex list-disc flex-col gap-1 pl-5">
             <li>
-              It reads configuration, not traffic. An endpoint that offers post-quantum key
-              exchange only uses it with clients that support it.
+              It reads configuration, not traffic. An endpoint counted as ready only uses
+              post-quantum key exchange with clients that support it.
             </li>
             <li>
               It covers the AWS services listed under Method. Cryptography inside applications,
@@ -533,6 +562,10 @@ export function Report({ scan, marking }: { scan: ScanState; marking: string }) 
                 <td className={TD}>
                   <span aria-hidden="true">{STATUS_DISPLAY[assessment.quantumStatus].glyph} </span>
                   {STATUS_DISPLAY[assessment.quantumStatus].label}
+                  <br />
+                  <span className="text-muted">
+                    {POLICY_STATUS_DISPLAY[assessment.policyStatus].label}
+                  </span>
                 </td>
               </tr>
             ))}

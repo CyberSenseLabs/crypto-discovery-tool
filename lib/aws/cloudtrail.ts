@@ -7,10 +7,15 @@ export const MAX_EVENTS_PER_REGION = 5000;
 export const DEFAULT_WINDOW_DAYS = 7;
 export const MAX_WINDOW_DAYS = 90;
 
-/** Hybrid groups such as X25519MLKEM768 count as post-quantum. */
+/**
+ * Hybrid groups such as X25519MLKEM768 count as post-quantum. Kyber groups such as
+ * X25519Kyber768Draft00 are the pre-standard draft of ML-KEM, not the standardised
+ * algorithm, so they are kept apart, as the Transfer Family rule does.
+ */
 export function classifyKeyExchange(keyExchange: string | null): CloudTrailRow["keyExchangeClass"] {
   if (!keyExchange) return "not_logged";
-  return /ML-?KEM|KYBER/i.test(keyExchange) ? "post_quantum" : "classical";
+  if (/KYBER/i.test(keyExchange)) return "pre_standard";
+  return /ML-?KEM/i.test(keyExchange) ? "post_quantum" : "classical";
 }
 
 /** Groups user agents into families so individual tool versions do not explode the table. */
