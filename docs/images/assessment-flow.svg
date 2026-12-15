@@ -1,0 +1,107 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 980 860" role="img" aria-labelledby="af-t af-d" font-family="system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13" fill="#111a28">
+  <title id="af-t">How a setting becomes a result</title>
+  <desc id="af-d">The scan runner starts one collector per service. The collector reads settings from the AWS account through the read-only guard and writes each one as a finding. The rules engine, loaded from the rules file, matches the finding against the quantum list and the classical list, taking the first match in each, and combines the two into an assessment. The finding and its assessment are streamed to the browser, which works out the readiness figures and builds the outputs.</desc>
+  <defs>
+    <marker id="af-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#111a28"/></marker>
+  </defs>
+  <rect width="980" height="860" fill="#ffffff"/>
+
+  <!-- Scan runner -->
+  <rect x="20" y="30" width="210" height="130" rx="6" fill="#f4f6f9" stroke="#4b5a70"/>
+  <text x="36" y="56" font-weight="700" font-size="15">Scan runner</text>
+  <text x="36" y="80">One region per request</text>
+  <text x="36" y="98">Up to four services at once</text>
+  <text x="36" y="142" fill="#4b5a70" font-size="12">lib/scan/run.ts</text>
+
+  <!-- Collector -->
+  <rect x="330" y="30" width="270" height="130" rx="6" fill="#f4f6f9" stroke="#4b5a70"/>
+  <text x="346" y="56" font-weight="700" font-size="15">Collector, one per service</text>
+  <text x="346" y="80">Reads settings and records facts</text>
+  <text x="346" y="98">Makes no judgements</text>
+  <text x="346" y="142" fill="#4b5a70" font-size="12">lib/aws/collectors/</text>
+
+  <!-- AWS account -->
+  <rect x="750" y="30" width="210" height="130" rx="6" fill="#f4f6f9" stroke="#4b5a70"/>
+  <text x="766" y="56" font-weight="700" font-size="15">AWS account</text>
+  <text x="766" y="80">Keys, certificates,</text>
+  <text x="766" y="98">endpoints and storage</text>
+  <text x="766" y="142" fill="#4b5a70" font-size="12">being scanned</text>
+
+  <!-- Finding -->
+  <rect x="330" y="230" width="270" height="100" rx="6" fill="#e6f2f2" stroke="#0a6f74"/>
+  <text x="346" y="256" font-weight="700" font-size="15">Finding</text>
+  <text x="346" y="280">Same fields for every service: service,</text>
+  <text x="346" y="298">purpose, algorithm, parameter,</text>
+  <text x="346" y="316">exposure, details and others</text>
+
+  <!-- Rules file -->
+  <rect x="20" y="450" width="190" height="120" rx="6" fill="#f4f6f9" stroke="#4b5a70"/>
+  <text x="36" y="476" font-weight="700" font-size="15">Rules file</text>
+  <text x="36" y="500">Holds every rule</text>
+  <text x="36" y="518">Read once, then reused</text>
+  <text x="36" y="552" fill="#4b5a70" font-size="12">lib/rules/default.yaml</text>
+
+  <!-- Rules engine -->
+  <rect x="290" y="400" width="670" height="270" rx="6" fill="#f4f6f9" stroke="#4b5a70"/>
+  <text x="306" y="426" font-weight="700" font-size="15">Rules engine</text>
+  <text x="944" y="426" fill="#4b5a70" font-size="12" text-anchor="end">lib/rules/engine.ts</text>
+  <g fill="#ffffff" stroke="#c9d1dc">
+    <rect x="310" y="450" width="310" height="100" rx="4"/>
+    <rect x="640" y="450" width="300" height="100" rx="4"/>
+    <rect x="430" y="596" width="400" height="56" rx="4"/>
+  </g>
+  <text x="326" y="474" font-weight="600">Quantum list</text>
+  <text x="326" y="494">Would a quantum computer break it?</text>
+  <text x="326" y="514" fill="#4b5a70">Tried in order; the first match wins.</text>
+  <text x="326" y="532" fill="#4b5a70">No match: unclassified, review by hand.</text>
+  <text x="656" y="474" font-weight="600">Classical list</text>
+  <text x="656" y="494">Is it weak or broken today?</text>
+  <text x="656" y="514" fill="#4b5a70">Tried in order; the first match wins.</text>
+  <text x="656" y="532" fill="#4b5a70">No match: nothing is flagged.</text>
+  <text x="446" y="619" font-weight="600">Combine the two matches</text>
+  <text x="446" y="638" fill="#4b5a70">the more urgent priority and the worse status stand</text>
+
+  <!-- Assessment -->
+  <rect x="430" y="730" width="400" height="100" rx="6" fill="#e6f2f2" stroke="#0a6f74"/>
+  <text x="446" y="756" font-weight="700" font-size="15">Assessment</text>
+  <text x="446" y="780">Quantum, classical and ISM status, priority 1 to 4,</text>
+  <text x="446" y="798">reason, recommended action and rule ID</text>
+
+  <!-- Browser -->
+  <rect x="20" y="715" width="250" height="130" rx="6" fill="#f4f6f9" stroke="#4b5a70"/>
+  <text x="36" y="741" font-weight="700" font-size="15">User's browser</text>
+  <text x="36" y="765">Works out the readiness figures</text>
+  <text x="36" y="783">Builds the dashboard, report,</text>
+  <text x="36" y="801">CBOM and workbook</text>
+  <text x="36" y="829" fill="#4b5a70" font-size="12">lib/readiness.ts</text>
+
+  <!-- Arrows -->
+  <g stroke="#111a28" stroke-width="1.5" fill="none" marker-end="url(#af-a)">
+    <path d="M230 95H328"/>
+    <path d="M600 75H748"/>
+    <path d="M750 120H602"/>
+    <path d="M465 160V228"/>
+    <path d="M465 330V448"/>
+    <path d="M465 370H790V448"/>
+    <path d="M210 510H288"/>
+    <path d="M465 550V594"/>
+    <path d="M790 550V594"/>
+    <path d="M630 652V728"/>
+    <path d="M430 780H272"/>
+  </g>
+  <g font-size="12">
+    <text x="238" y="70">1 Start the</text>
+    <text x="238" y="86">collector</text>
+    <text x="608" y="50">2 Read-only calls,</text>
+    <text x="608" y="66">through the guard</text>
+    <text x="608" y="138">3 Settings returned</text>
+    <text x="475" y="200">4 Write each setting as a finding</text>
+    <text x="475" y="360">5 Match against both lists</text>
+    <text x="218" y="486">Loads</text>
+    <text x="218" y="502">rules</text>
+    <text x="475" y="577">6 Combine</text>
+    <text x="640" y="705">7 Produce the assessment</text>
+    <text x="280" y="738">8 Stream the finding</text>
+    <text x="280" y="754">and its assessment</text>
+  </g>
+</svg>
