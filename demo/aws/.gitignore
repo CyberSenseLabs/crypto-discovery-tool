@@ -1,0 +1,8 @@
+# Terraform working files. The state holds the demo certificates' private keys.
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfvars
+crash.log
+# AWS credentials must never be committed.
+credentials
