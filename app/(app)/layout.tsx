@@ -16,7 +16,7 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
   if (!userId) return redirectToSignIn();
 
   return (
-    <div className="lattice-texture flex flex-1 flex-col">
+    <div className="lattice-texture flex flex-1 flex-col print:block">
       <header className="flex items-center justify-between border-b border-line bg-surface px-6 py-3 md:px-10 print:hidden">
         <div className="flex items-center gap-10">
           <Wordmark href="/connect" />
@@ -34,7 +34,7 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
         </div>
         <UserButton />
       </header>
-      <main className="flex flex-1 flex-col px-6 py-10 md:px-10 print:p-0">{children}</main>
+      <main className="flex flex-1 flex-col px-6 py-10 md:px-10 print:block print:p-0">{children}</main>
     </div>
   );
 }

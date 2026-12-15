@@ -1,4 +1,4 @@
-import { GLYPH_TONE, StatusBar } from "@/components/results/status-bar";
+import { GLYPH_TONE, StatusBar, StatusSwatch } from "@/components/results/status-bar";
 import { STATUS_DISPLAY } from "@/lib/quantum-status";
 import type { ReportSummary } from "@/lib/report";
 import { PRIORITY_LABELS, STATUS_ORDER, type Priority, type StatusCounts } from "@/lib/results";
@@ -88,6 +88,7 @@ export function SummaryOverview({
         <ul className="flex flex-wrap gap-x-5 gap-y-1 text-sm">
           {present.map((status) => (
             <li key={status} className="flex items-baseline gap-1.5">
+              <StatusSwatch status={status} />
               <span aria-hidden="true" className={`text-[0.8em] ${GLYPH_TONE[status]}`}>
                 {STATUS_DISPLAY[status].glyph}
               </span>
