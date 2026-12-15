@@ -37,6 +37,7 @@ describe("report helpers", () => {
   test("summary sentences state readiness, priorities and incomplete coverage", () => {
     const sentences = summarySentences(reportSummary(scan));
     expect(sentences[0]).toBe("2 of 12 in-transit endpoints (16%) are post-quantum ready: they offer post-quantum key exchange and accept nothing older than TLS 1.3.");
+    expect(sentences[1]).toMatch(/^1 of \d+ customer-managed signing keys and certificates use ML-DSA-65 or ML-DSA-87 \(\d+%\)\.$/);
     expect(sentences.join(" ")).toMatch(/priority 1 \(fix first\)/);
     expect(sentences.at(-1)).toMatch(/^Coverage is incomplete: 1 service and 1 individual resource/);
   });
@@ -139,6 +140,8 @@ describe("report from the example scan", () => {
     expect(section.textContent).toMatch(/rounded down, so 100% means\s+every endpoint/);
     expect(section.textContent).toMatch(/accept nothing older than TLS\s+1\.3/);
     expect(section.textContent).toMatch(/covers key exchange only/);
+    expect(within(section).getByRole("heading", { name: "Signatures and certificates" })).toBeDefined();
+    expect(section.textContent).toMatch(/not counted, because AWS chooses the algorithm/);
     expect(section.textContent).toMatch(/also accept TLS 1\.2 or earlier/);
     const cloudfront = within(section).getByText("CloudFront").closest("tr")!;
     expect(within(cloudfront).getAllByRole("cell").map((c) => c.textContent)).toEqual(["CloudFront", "1", "2"]);

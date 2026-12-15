@@ -2,7 +2,7 @@ import { beforeAll, describe, expect, test } from "vitest";
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import { Dashboard } from "@/components/results/dashboard";
 import { dialPoints } from "@/components/results/readiness-dial";
-import { notReadyReason, readiness } from "@/lib/readiness";
+import { notReadyReason, readiness, signatureReadiness } from "@/lib/readiness";
 import {
   assetName,
   countsByService,
@@ -103,6 +103,59 @@ describe("readiness score", () => {
     expect(dialPoints(1, 1000)).toEqual({ points: 48, lit: 1 });
     expect(dialPoints(999, 1000)).toEqual({ points: 48, lit: 47 });
     expect(dialPoints(0, 1000)).toEqual({ points: 48, lit: 0 });
+  });
+});
+
+describe("signature readiness", () => {
+  const asset = (
+    algorithm: string,
+    parameter: string,
+    over: Partial<AssessedFinding["finding"]> = {},
+  ): AssessedFinding => {
+    const base = scan.findings.find((f) => f.finding.resourceName === "alias/release-signing-pq")!;
+    return { ...base, finding: { ...base.finding, algorithm, parameter, ...over } };
+  };
+
+  test("is the share of customer-managed signing keys and certificates on ML-DSA-65 or 87", () => {
+    const figure = signatureReadiness(scan.findings);
+    const own = scan.findings.filter(
+      (f) => f.finding.purpose === "signature" && f.finding.managedBy === "customer",
+    );
+    const aws = scan.findings.filter(
+      (f) => f.finding.purpose === "signature" && f.finding.managedBy === "aws",
+    );
+    // The example scan has one ML-DSA-65 key among its signing keys and certificates.
+    expect(figure).toMatchObject({ ready: 1, total: own.length, awsManaged: aws.length });
+    expect(own.length).toBeGreaterThan(3);
+    expect(aws.length).toBeGreaterThan(0);
+    expect(figure.percent).toBe(Math.floor(100 / own.length));
+  });
+
+  test("ML-DSA-44 and classical algorithms do not count; AWS-managed assets are left out", () => {
+    const mixed = [
+      asset("ML-DSA", "87"),
+      asset("ML-DSA", "65", { assetType: "certificate" }),
+      asset("ML-DSA", "44"),
+      asset("RSA", "4096"),
+      asset("ECDSA", "P-384", { assetType: "certificate", managedBy: "aws" }),
+      // Not a signature asset at all.
+      asset("ML-KEM", "1024", { purpose: "key_exchange" }),
+    ];
+    expect(signatureReadiness(mixed)).toEqual({ percent: 50, ready: 2, total: 4, awsManaged: 1 });
+    expect(signatureReadiness([asset("ML-DSA", "87"), asset("ML-DSA", "87")]).percent).toBe(100);
+    expect(signatureReadiness([])).toEqual({ percent: null, ready: 0, total: 0, awsManaged: 0 });
+  });
+
+  test("the dashboard shows the figure beside the key exchange headline", () => {
+    render(<Dashboard scan={scan} />);
+    const figure = signatureReadiness(scan.findings);
+    expect(screen.getByRole("heading", { name: "Signatures and certificates" })).toBeDefined();
+    expect(
+      screen.getByRole("img", {
+        name: `1 of ${figure.total} customer-managed signing keys and certificates use ML-DSA-65 or ML-DSA-87`,
+      }),
+    ).toBeDefined();
+    expect(screen.getByText(/AWS-managed certificates? (is|are)/)).toBeDefined();
   });
 });
 

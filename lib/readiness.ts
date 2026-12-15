@@ -20,7 +20,8 @@ import type { ServiceId } from "@/lib/scan/services";
  *
  * A ready TLS 1.3 endpoint still accepts classical groups from clients without
  * ML-KEM. What clients actually negotiated is shown separately, from CloudTrail.
- * The figure covers key exchange only, not signatures or certificates.
+ * The figure covers key exchange only. Signatures and certificates have their own
+ * figure, signatureReadiness, at the end of this file.
  */
 export const ENDPOINT_SERVICES: ServiceId[] = [
   "elbv2",
@@ -120,4 +121,57 @@ export function readiness(findings: AssessedFinding[]): Readiness {
     byService,
     notReady,
   };
+}
+
+/*
+ * The second figure: signatures and certificates.
+ *
+ *   the percentage of customer-managed signing keys, certificates and certificate
+ *   authorities that use ML-DSA-65 or ML-DSA-87.
+ *
+ * ML-DSA-44 does not count (ISM-1991). AWS-managed certificates are left out of the
+ * percentage, because the customer cannot change their algorithm; they are counted
+ * separately so the reader can see how many there are.
+ */
+export const SIGNATURE_READINESS_DEFINITION =
+  "Percentage of customer-managed signing keys, certificates and certificate authorities that use ML-DSA-65 or ML-DSA-87. AWS-managed certificates are not counted.";
+
+export interface SignatureReadiness {
+  /** Whole-number percentage, rounded down, or null when there is nothing to count. */
+  percent: number | null;
+  ready: number;
+  total: number;
+  /** AWS-managed signature assets, outside the percentage. */
+  awsManaged: number;
+}
+
+const APPROVED_ML_DSA = ["65", "87"];
+
+export const isSignatureAsset = ({ finding }: AssessedFinding) =>
+  finding.purpose === "signature" &&
+  (finding.assetType === "key" || finding.assetType === "certificate");
+
+export const isSignatureReady = ({ finding }: AssessedFinding) =>
+  finding.algorithm === "ML-DSA" && APPROVED_ML_DSA.includes(finding.parameter ?? "");
+
+export function signatureReadiness(findings: AssessedFinding[]): SignatureReadiness {
+  const assets = findings.filter(isSignatureAsset);
+  const own = assets.filter((f) => f.finding.managedBy === "customer");
+  const ready = own.filter(isSignatureReady).length;
+  return {
+    percent: own.length === 0 ? null : Math.floor((ready / own.length) * 100),
+    ready,
+    total: own.length,
+    awsManaged: assets.length - own.length,
+  };
+}
+
+/** One sentence for the figure, or null when the scan found nothing to count. */
+export function signatureReadinessSentence(figure: SignatureReadiness): string | null {
+  if (figure.percent === null) return null;
+  const noun =
+    figure.total === 1
+      ? "customer-managed signing key or certificate uses"
+      : "customer-managed signing keys and certificates use";
+  return `${figure.ready} of ${figure.total} ${noun} ML-DSA-65 or ML-DSA-87 (${figure.percent}%).`;
 }

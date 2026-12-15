@@ -10,10 +10,11 @@ import {
 import { PolicyCountList } from "@/components/results/policy-status";
 import { PriorityBadge } from "@/components/results/priority-badge";
 import { ReadinessDial } from "@/components/results/readiness-dial";
+import { SignatureReadinessPanel } from "@/components/results/signature-readiness";
 import { StatusBar, StatusCountList } from "@/components/results/status-bar";
 import { GAP_REASONS } from "@/components/scan-grid";
 import { policyCounts } from "@/lib/policy-status";
-import { readiness } from "@/lib/readiness";
+import { readiness, signatureReadiness } from "@/lib/readiness";
 import {
   SERVICE_LABELS,
   countsByService,
@@ -85,7 +86,10 @@ export function Dashboard({ scan }: { scan: ScanState }) {
   return (
     <div className="flex flex-col gap-10">
       <div className="grid gap-10 lg:grid-cols-[20rem_minmax(0,1fr)] lg:items-start">
-        <ReadinessDial readiness={ready} />
+        <div className="flex flex-col gap-8">
+          <ReadinessDial readiness={ready} />
+          <SignatureReadinessPanel figure={signatureReadiness(scan.findings)} />
+        </div>
 
         <div className="flex flex-col gap-4">
           <h2 className="display text-xl">Priority actions</h2>

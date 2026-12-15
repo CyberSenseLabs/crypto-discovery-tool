@@ -323,6 +323,17 @@ function coverSheet(bom: Cbom): SheetSpec {
       `${meta("readiness:endpointsReady")} of ${meta("readiness:endpointsTotal")} in-transit endpoints are post-quantum ready`,
     ],
     ["", meta("readiness:definition")],
+    [
+      "Signatures and certificates",
+      meta("signatureReadiness:percent") === "n/a"
+        ? "No customer-managed signing keys or certificates found"
+        : `${meta("signatureReadiness:percent")}%`,
+    ],
+    [
+      "",
+      `${meta("signatureReadiness:ready")} of ${meta("signatureReadiness:total")} customer-managed signing keys and certificates use ML-DSA-65 or ML-DSA-87`,
+    ],
+    ["", meta("signatureReadiness:definition")],
     [],
     ["Distinct algorithms", count("algorithm")],
     ["Keys", count("related-crypto-material")],

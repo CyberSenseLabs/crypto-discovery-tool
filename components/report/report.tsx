@@ -1,6 +1,7 @@
 import { PolicyCountList, PolicyStatusLabel } from "@/components/results/policy-status";
 import { PriorityBadge } from "@/components/results/priority-badge";
 import { ReadinessDial } from "@/components/results/readiness-dial";
+import { SignatureReadinessPanel } from "@/components/results/signature-readiness";
 import { StatusBar, StatusCountList } from "@/components/results/status-bar";
 import { GAP_REASONS } from "@/components/scan-grid";
 import { SummaryOverview } from "@/components/report/summary-overview";
@@ -259,8 +260,8 @@ export function Report({ scan, marking }: { scan: ScanState; marking: string }) 
               It is rounded down, so 100% means every endpoint.
             </p>
             <p className="text-sm">
-              The figure covers key exchange only. Signatures and certificates are listed under
-              Findings by service and are not part of it.
+              The figure covers key exchange only. Signatures and certificates have their own
+              figure below.
             </p>
             {ready.byService.length > 0 && (
               <table className="text-sm">
@@ -283,6 +284,10 @@ export function Report({ scan, marking }: { scan: ScanState; marking: string }) 
               </table>
             )}
           </div>
+        </div>
+
+        <div className="keep-together max-w-2xl">
+          <SignatureReadinessPanel figure={summary.signatures} />
         </div>
 
         <div className="keep-together flex flex-col gap-3">

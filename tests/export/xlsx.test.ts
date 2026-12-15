@@ -87,6 +87,8 @@ describe("workbook contents", () => {
     expect(find("CBOM serial number")).toBe(bom.serialNumber);
     expect(find("Keys")).toBe(count("related-crypto-material"));
     expect(cover.flat()).toContain("2 of 12 in-transit endpoints are post-quantum ready");
+    expect(String(find("Signatures and certificates"))).toMatch(/^\d+%$/);
+    expect(cover.flat().join(" ")).toMatch(/1 of \d+ customer-managed signing keys and certificates use ML-DSA-65 or ML-DSA-87/);
   });
 
   test("the coverage sheet lists what was not read", () => {
