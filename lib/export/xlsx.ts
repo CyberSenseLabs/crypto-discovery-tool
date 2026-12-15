@@ -320,8 +320,9 @@ function coverSheet(bom: Cbom): SheetSpec {
     ["Readiness", percent === "n/a" ? "No in-transit endpoints found" : `${percent}%`],
     [
       "",
-      `${meta("readiness:endpointsReady")} of ${meta("readiness:endpointsTotal")} in-transit endpoints offer post-quantum key exchange`,
+      `${meta("readiness:endpointsReady")} of ${meta("readiness:endpointsTotal")} in-transit endpoints are post-quantum ready`,
     ],
+    ["", meta("readiness:definition")],
     [],
     ["Distinct algorithms", count("algorithm")],
     ["Keys", count("related-crypto-material")],

@@ -227,8 +227,8 @@ export function Report({ scan, marking }: { scan: ScanState; marking: string }) 
           <p>
             The manual does not recommend hybrid schemes, which pair a traditional algorithm with
             a post-quantum one, but does not prohibit them. Most AWS services offer post-quantum
-            key exchange as a hybrid today, and this report counts a hybrid endpoint as offering
-            post-quantum key exchange.
+            key exchange as a hybrid today. This report counts a hybrid endpoint towards
+            readiness, and treats hybrid as an interim state on the way to ML-KEM alone.
           </p>
           <p className="text-sm">
             Source: <PrintedLink href={ISM_SOURCE.url}>{ISM_SOURCE.title}</PrintedLink>, read on{" "}
@@ -246,15 +246,21 @@ export function Report({ scan, marking }: { scan: ScanState; marking: string }) 
             <p className="text-sm">
               Readiness is the percentage of in-transit endpoints (load balancer listeners,
               CloudFront distributions, API Gateway domains, VPN tunnels and Transfer Family
-              servers) that offer post-quantum key exchange. It is rounded down, so 100% means
-              every endpoint.
+              servers) that offer post-quantum key exchange and accept nothing older than TLS
+              1.3, the only version with post-quantum key exchange. A VPN tunnel counts only
+              when an ML-KEM round is required on both phases, and ML-KEM-512 does not count.
+              It is rounded down, so 100% means every endpoint.
+            </p>
+            <p className="text-sm">
+              The figure covers key exchange only. Signatures and certificates are listed under
+              Findings by service and are not part of it.
             </p>
             {ready.byService.length > 0 && (
               <table className="text-sm">
                 <thead>
                   <tr>
                     <th scope="col" className={TH}>Service</th>
-                    <th scope="col" className={`${TH} text-right`}>Offer post-quantum</th>
+                    <th scope="col" className={`${TH} text-right`}>Ready</th>
                     <th scope="col" className={`${TH} text-right`}>Endpoints</th>
                   </tr>
                 </thead>
@@ -457,8 +463,8 @@ export function Report({ scan, marking }: { scan: ScanState; marking: string }) 
           <h3 className="mt-2 font-semibold">What this scan cannot see</h3>
           <ul className="flex list-disc flex-col gap-1 pl-5">
             <li>
-              It reads configuration, not traffic. An endpoint that offers post-quantum key
-              exchange only uses it with clients that support it.
+              It reads configuration, not traffic. An endpoint counted as ready only uses
+              post-quantum key exchange with clients that support it.
             </li>
             <li>
               It covers the AWS services listed under Method. Cryptography inside applications,

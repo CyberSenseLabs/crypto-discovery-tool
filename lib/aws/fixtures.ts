@@ -48,9 +48,9 @@ const elbArn = (region: string, kind: string, name: string) =>
   `arn:aws:elasticloadbalancing:${region}:${A}:loadbalancer/${kind}/${name}/50dc6c495c0c9188`;
 
 const SSL_POLICIES: Record<string, { SslProtocols: string[]; Ciphers: { Name: string }[] }> = {
-  "ELBSecurityPolicy-TLS13-1-2-PQ-2025-09": {
-    SslProtocols: ["TLSv1.2", "TLSv1.3"],
-    Ciphers: [{ Name: "TLS_AES_128_GCM_SHA256" }, { Name: "TLS_AES_256_GCM_SHA384" }, { Name: "ECDHE-RSA-AES256-GCM-SHA384" }],
+  "ELBSecurityPolicy-TLS13-1-3-FIPS-PQ-2025-09": {
+    SslProtocols: ["TLSv1.3"],
+    Ciphers: [{ Name: "TLS_AES_128_GCM_SHA256" }, { Name: "TLS_AES_256_GCM_SHA384" }],
   },
   "ELBSecurityPolicy-TLS13-1-2-2021-06": {
     SslProtocols: ["TLSv1.2", "TLSv1.3"],
@@ -187,7 +187,7 @@ const HANDLERS: Record<string, Record<string, Handler>> = {
         SslPolicy,
       });
       if (arn.includes("public-web")) {
-        return { Listeners: [listener(443, "HTTPS", "ELBSecurityPolicy-TLS13-1-2-PQ-2025-09"), listener(80, "HTTP")] };
+        return { Listeners: [listener(443, "HTTPS", "ELBSecurityPolicy-TLS13-1-3-FIPS-PQ-2025-09"), listener(80, "HTTP")] };
       }
       if (arn.includes("internal-api")) {
         return { Listeners: [listener(443, "HTTPS", "ELBSecurityPolicy-TLS13-1-2-2021-06")] };
@@ -247,7 +247,7 @@ const HANDLERS: Record<string, Record<string, Handler>> = {
             Aliases: { Quantity: 1, Items: ["cdn.example.com"] },
             Enabled: true,
             HttpVersion: "http2and3",
-            ViewerCertificate: { CertificateSource: "acm", MinimumProtocolVersion: "TLSv1.2_2021" },
+            ViewerCertificate: { CertificateSource: "acm", MinimumProtocolVersion: "TLSv1.3_2025" },
           },
           {
             Id: "E1EXAMPLE00002",

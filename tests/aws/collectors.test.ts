@@ -7,6 +7,7 @@ import {
   ListKeysCommand,
 } from "@aws-sdk/client-kms";
 import { ACMClient, ListCertificatesCommand } from "@aws-sdk/client-acm";
+import { DescribeVpnConnectionsCommand, EC2Client } from "@aws-sdk/client-ec2";
 import {
   DescribeListenersCommand,
   DescribeLoadBalancersCommand,
@@ -18,6 +19,7 @@ import { apiGatewayMinimumVersion } from "@/lib/aws/collectors/apigateway";
 import { acmCollector } from "@/lib/aws/collectors/acm";
 import { cloudFrontMinimumVersion } from "@/lib/aws/collectors/cloudfront";
 import { elbv2Collector } from "@/lib/aws/collectors/elbv2";
+import { mlKemRequired, vpnCollector } from "@/lib/aws/collectors/vpn";
 import { FIXTURE_REGIONS, fixtureResponder } from "@/lib/aws/fixtures";
 import {
   ELB_POLICIES_WITH_POST_QUANTUM,
@@ -188,6 +190,68 @@ describe("load balancer key exchange groups", () => {
     const named = listeners.Listeners.map((l) => l.SslPolicy).filter((n) => n?.includes("-PQ-"));
     expect(named.length).toBeGreaterThan(0);
     for (const name of named) expect(elbPostQuantumGroups(name)).not.toBeNull();
+  });
+});
+
+describe("VPN additional key exchange rounds", () => {
+  const ec2 = mockClient(EC2Client);
+  beforeEach(() => ec2.reset());
+  const round = (requirement: "required" | "optional", ...methods: number[]) => ({
+    AdditionalKeyExchangeRound: 1,
+    Requirement: requirement,
+    KeyExchangeMethods: methods.map((Value) => ({ Value })),
+  });
+
+  test("ML-KEM is required only by a required round with nothing but ML-KEM methods", () => {
+    expect(mlKemRequired([round("required", 37)])).toBe(true);
+    expect(mlKemRequired([round("required", 36, 37)])).toBe(true);
+    expect(mlKemRequired([round("optional", 37)])).toBe(false);
+    // A required round that also permits a Diffie-Hellman group can skip ML-KEM.
+    expect(mlKemRequired([round("required", 21, 37)])).toBe(false);
+    expect(mlKemRequired([round("required")])).toBe(false);
+    expect(mlKemRequired(undefined)).toBe(false);
+  });
+
+  test("the collector records phase 1 and phase 2 rounds separately", async () => {
+    const tunnel = (phase1: object[], phase2: object[]) => ({
+      PreSharedKey: "must-never-appear",
+      IkeVersions: [{ Value: "ikev2" }],
+      Phase1DHGroupNumbers: [{ Value: 20 }],
+      Phase2DHGroupNumbers: [{ Value: 20 }],
+      Phase1AdditionalKeyExchanges: phase1,
+      Phase2AdditionalKeyExchanges: phase2,
+    });
+    ec2.on(DescribeVpnConnectionsCommand).resolves({
+      VpnConnections: [
+        {
+          VpnConnectionId: "vpn-0123456789abcdef0",
+          State: "available",
+          Options: {
+            TunnelOptions: [
+              tunnel([round("required", 37)], [round("required", 37)]),
+              tunnel([round("required", 36, 37)], [round("optional", 36)]),
+            ],
+          },
+        },
+      ],
+    } as never);
+
+    const { findings } = await vpnCollector.run(ctx());
+    expect(findings[0].details).toMatchObject({
+      additionalKeyExchanges: [37],
+      phase1AdditionalKeyExchanges: [37],
+      phase2AdditionalKeyExchanges: [37],
+      phase1MlKemRequired: true,
+      phase2MlKemRequired: true,
+    });
+    expect(findings[1].details).toMatchObject({
+      additionalKeyExchanges: [36, 37],
+      phase1AdditionalKeyExchanges: [36, 37],
+      phase2AdditionalKeyExchanges: [36],
+      phase1MlKemRequired: true,
+      phase2MlKemRequired: false,
+    });
+    expect(JSON.stringify(findings)).not.toContain("must-never-appear");
   });
 });
 

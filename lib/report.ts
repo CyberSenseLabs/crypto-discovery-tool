@@ -84,7 +84,7 @@ export function summarySentences(summary: ReportSummary): string[] {
   sentences.push(
     ready.percent === null
       ? "The scan found no in-transit endpoints, so there is no readiness figure."
-      : `${ready.ready} of ${plural(ready.total, "in-transit endpoint", "in-transit endpoints")} (${ready.percent}%) offer post-quantum key exchange.`,
+      : `${ready.ready} of ${plural(ready.total, "in-transit endpoint", "in-transit endpoints")} (${ready.percent}%) are post-quantum ready: they offer post-quantum key exchange and accept nothing older than TLS 1.3.`,
   );
   sentences.push(
     `The scan recorded ${plural(summary.assets, "cryptographic asset", "cryptographic assets")}, of which ${summary.quantumVulnerable} ${summary.quantumVulnerable === 1 ? "relies" : "rely"} on algorithms a future quantum computer could break.`,

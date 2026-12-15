@@ -51,3 +51,12 @@ export function elbPostQuantumGroups(policy: string | null | undefined): PostQua
 }
 
 export const ELB_POLICIES_WITH_POST_QUANTUM = Object.keys(ELB_POLICIES);
+
+/*
+ * CloudFront security policies under which every viewer connection can use
+ * post-quantum key exchange. AWS documents the hybrid groups (X25519MLKEM768,
+ * SecP256r1MLKEM768) for TLS 1.3 only and does not tie them to a security policy, so
+ * the test here is that the policy accepts TLS 1.3 and nothing older. Checked against
+ * "Supported protocols and ciphers between viewers and CloudFront" on the date above.
+ */
+export const CLOUDFRONT_TLS13_ONLY_POLICIES = ["TLSv1.3_2025"];

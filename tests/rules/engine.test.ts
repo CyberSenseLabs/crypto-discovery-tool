@@ -104,9 +104,20 @@ const QUANTUM: Record<string, [Finding, Expected]> = {
     endpoint("vpn", { algorithm: "DH", details: { additionalKeyExchanges: [35, 37] } }),
     { quantumStatus: "hybrid_pq", priority: 2, policyStatus: "not_approved" },
   ],
-  "hybrid-vpn-additional-round": [
-    endpoint("vpn", { algorithm: "DH", details: { additionalKeyExchanges: [36] } }),
+  "hybrid-vpn-required-round": [
+    endpoint("vpn", {
+      algorithm: "DH",
+      details: { additionalKeyExchanges: [37], phase1MlKemRequired: true, phase2MlKemRequired: true },
+    }),
     { quantumStatus: "hybrid_pq", priority: 4, policyStatus: "approved_until_2030" },
+  ],
+  "hybrid-vpn-additional-round": [
+    // Required on phase 1 only: the tunnel can still fall back, so it needs work.
+    endpoint("vpn", {
+      algorithm: "DH",
+      details: { additionalKeyExchanges: [36], phase1MlKemRequired: true, phase2MlKemRequired: false },
+    }),
+    { quantumStatus: "hybrid_pq", priority: 2, policyStatus: "approved_until_2030" },
   ],
   "hybrid-transfer-ssh": [
     endpoint("transfer", { details: { sshKexs: ["mlkem768x25519-sha256", "curve25519-sha256"] } }),
@@ -328,7 +339,7 @@ describe("default rules", () => {
   test("the recommended additional VPN method is 37, never 35", () => {
     for (const rule of rules.quantum.filter((r) => r.match.service?.includes("vpn"))) {
       expect(rule.assess.recommendedAction).toMatch(/method\s+37/);
-      expect(rule.assess.recommendedAction).not.toMatch(/method 36|36 or 37/);
+      expect(rule.assess.recommendedAction).not.toMatch(/36 or 37|use method 3[56]/);
     }
   });
 

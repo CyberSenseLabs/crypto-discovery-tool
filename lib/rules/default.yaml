@@ -232,6 +232,28 @@ quantum:
         Remove method 35 from the tunnel's additional key exchanges and use method
         37 (ML-KEM-1024).
 
+  - id: hybrid-vpn-required-round
+    match:
+      service: [vpn]
+      purpose: [key_exchange]
+      details:
+        additionalKeyExchanges: "^(36|37)$"
+        phase1MlKemRequired: "^true$"
+        phase2MlKemRequired: "^true$"
+    assess:
+      quantumStatus: hybrid_pq
+      priority: 4
+      policyStatus: approved_until_2030
+      rationale: >-
+        The tunnel requires an additional ML-KEM key exchange round (RFC 9370) after
+        the Diffie-Hellman exchange on phase 1 and phase 2, so it cannot come up on
+        Diffie-Hellman alone. The ISM approves ML-KEM-768 (method 36) only until 2030
+        and prefers ML-KEM-1024 (method 37).
+      recommendedAction: >-
+        Diffie-Hellman with an ML-KEM round is a hybrid, which is an interim state.
+        Keep the round required and, if it permits method 36, change it to method 37
+        (ML-KEM-1024) alone.
+
   - id: hybrid-vpn-additional-round
     match:
       service: [vpn]
@@ -239,17 +261,17 @@ quantum:
       details: { additionalKeyExchanges: "^(36|37)$" }
     assess:
       quantumStatus: hybrid_pq
-      priority: 4
+      priority: 2
       policyStatus: approved_until_2030
       rationale: >-
-        The tunnel permits an additional ML-KEM key exchange round (RFC 9370) after
-        the Diffie-Hellman exchange. The ISM approves ML-KEM-768 (method 36) only
-        until 2030 and prefers ML-KEM-1024 (method 37).
+        The tunnel permits an additional ML-KEM key exchange round (RFC 9370), but
+        the round is missing from one phase, optional, or shares its round with a
+        Diffie-Hellman group. The tunnel can still come up on Diffie-Hellman alone,
+        which a future quantum computer could break.
       recommendedAction: >-
         Diffie-Hellman with an ML-KEM round is a hybrid, which is an interim state.
-        Use method 37 (ML-KEM-1024) alone for the additional round, and check the
-        round is marked required on both phases so the tunnel cannot fall back to
-        Diffie-Hellman alone.
+        Until ML-KEM alone is available, mark an additional round required on both
+        phase 1 and phase 2 with method 37 (ML-KEM-1024) as its only method.
 
   - id: hybrid-transfer-ssh
     match:

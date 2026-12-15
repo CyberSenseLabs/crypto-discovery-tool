@@ -1,4 +1,4 @@
-import type { Readiness } from "@/lib/readiness";
+import { NOT_READY_REASONS, type Readiness } from "@/lib/readiness";
 
 const MAX_POINTS = 48;
 const START = 150; // degrees, clockwise from the positive x axis
@@ -18,10 +18,10 @@ export function dialPoints(ready: number, total: number): { points: number; lit:
 
 /**
  * The readiness headline as an arc of lattice points: one point per in-transit
- * endpoint, lit when that endpoint offers post-quantum key exchange.
+ * endpoint, lit when that endpoint is post-quantum ready (see lib/readiness.ts).
  */
 export function ReadinessDial({ readiness }: { readiness: Readiness }) {
-  const { percent, ready, total } = readiness;
+  const { percent, ready, total, notReady } = readiness;
   const { points, lit } = dialPoints(ready, total);
   const spacing = points > 1 ? (RADIUS * ((SWEEP * Math.PI) / 180)) / (points - 1) : 0;
   const dot = points > 1 ? Math.min(6, Math.max(2, spacing * 0.36)) : 6;
@@ -29,7 +29,7 @@ export function ReadinessDial({ readiness }: { readiness: Readiness }) {
   const label =
     percent === null
       ? "No in-transit endpoints were found, so there is no readiness figure."
-      : `${percent}% ready: ${ready} of ${total} in-transit endpoints offer post-quantum key exchange.`;
+      : `${percent}% ready: ${ready} of ${total} in-transit endpoints are post-quantum ready.`;
 
   return (
     <figure className="flex flex-col items-center gap-3">
@@ -67,8 +67,20 @@ export function ReadinessDial({ readiness }: { readiness: Readiness }) {
         </text>
       </svg>
       <figcaption className="max-w-xs text-center text-sm text-muted">
-        In-transit endpoints that offer post-quantum key exchange.
+        In-transit endpoints that offer post-quantum key exchange and accept nothing older
+        than TLS 1.3. Key exchange only: signatures and certificates are not in this figure.
         {total > MAX_POINTS && " Each point stands for several endpoints."}
+        {notReady.length > 0 && (
+          <span className="mt-2 block text-left">
+            Not counted:
+            {notReady.map(({ reason, count }) => (
+              <span key={reason} className="block">
+                <span className="font-mono text-foreground">{count}</span>{" "}
+                {NOT_READY_REASONS[reason]}
+              </span>
+            ))}
+          </span>
+        )}
       </figcaption>
     </figure>
   );

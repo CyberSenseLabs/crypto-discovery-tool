@@ -1,5 +1,5 @@
 import type { Finding } from "@/lib/models";
-import { readiness } from "@/lib/readiness";
+import { READINESS_DEFINITION, readiness } from "@/lib/readiness";
 import { GLOBAL_REGION } from "@/lib/scan/services";
 import {
   scanGaps,
@@ -387,10 +387,7 @@ export function buildCbom(scan: ScanState, options: CbomOptions): Cbom {
         prop("readiness:percent", ready.percent ?? "n/a"),
         prop("readiness:endpointsReady", ready.ready),
         prop("readiness:endpointsTotal", ready.total),
-        prop(
-          "readiness:definition",
-          "Percentage of in-transit endpoints that offer post-quantum key exchange.",
-        ),
+        prop("readiness:definition", READINESS_DEFINITION),
       ],
     },
     components: [...[...algorithms.values()].map((e) => e.component), ...assets],

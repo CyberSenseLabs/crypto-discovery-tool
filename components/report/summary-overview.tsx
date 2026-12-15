@@ -39,7 +39,7 @@ export function SummaryOverview({
               <p className="display text-5xl leading-none">{ready.percent}%</p>
               <div
                 role="img"
-                aria-label={`${ready.ready} of ${ready.total} endpoints offer post-quantum key exchange`}
+                aria-label={`${ready.ready} of ${ready.total} endpoints are post-quantum ready`}
                 className="flex h-3 overflow-hidden rounded-sm bg-raised"
               >
                 <span
@@ -51,7 +51,7 @@ export function SummaryOverview({
                 <span className="font-semibold text-foreground">
                   {ready.ready} of {ready.total}
                 </span>{" "}
-                in-transit endpoints offer post-quantum key exchange
+                in-transit endpoints are post-quantum ready
               </p>
             </>
           )}
