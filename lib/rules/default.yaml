@@ -587,8 +587,19 @@ classical:
       classicalStatus: deprecated
       policyStatus: not_approved
       priority: 1
-      rationale: The tunnel permits SHA-1 for integrity.
-      recommendedAction: Remove SHA1 from the tunnel's integrity algorithms.
+      rationale: The tunnel permits SHA-1 for phase 1 (IKE) integrity.
+      recommendedAction: Remove SHA1 from the tunnel's phase 1 integrity algorithms.
+
+  - id: vpn-sha1-integrity-phase2
+    match:
+      service: [vpn]
+      details: { phase2Integrity: "^SHA1$" }
+    assess:
+      classicalStatus: deprecated
+      policyStatus: not_approved
+      priority: 1
+      rationale: The tunnel permits SHA-1 for phase 2 (IPsec) integrity.
+      recommendedAction: Remove SHA1 from the tunnel's phase 2 integrity algorithms.
 
   - id: rsa-1024
     match: { algorithm: [RSA], parameter: ["1024"] }
@@ -608,6 +619,25 @@ classical:
       priority: 1
       rationale: The certificate is signed using SHA-1 or MD5.
       recommendedAction: Reissue the certificate with a SHA-2 signature.
+
+  # --- TLS cipher suites the ISM does not approve (not broken today) -----------------
+  # Cipher names are OpenSSL style for TLS 1.2 (ECDHE-RSA-AES128-GCM-SHA256) and IANA
+  # style for TLS 1.3 (TLS_AES_128_GCM_SHA256). A TLS 1.2 suite that does not start
+  # with ECDHE- or DHE- uses RSA key exchange, which has no forward secrecy.
+  - id: tls-no-forward-secrecy
+    match:
+      details: { ciphers: "^(?!ECDHE-|DHE-|EDH-|TLS_).+$" }
+    assess:
+      classicalStatus: weak
+      policyStatus: not_approved
+      rationale: >-
+        The policy allows cipher suites without forward secrecy (RSA key exchange).
+        The ISM requires ephemeral Diffie-Hellman or elliptic-curve Diffie-Hellman
+        for TLS (ISM-1453), so that a stolen server key cannot decrypt past traffic.
+      recommendedAction: >-
+        Move to a security policy that accepts TLS 1.3 only, such as
+        ELBSecurityPolicy-TLS13-1-3-PQ-2025-09, where every connection has forward
+        secrecy.
 
   # --- TLS 1.2: not broken, but the ISM approves only the latest version (ISM-1139) ---
   # Policy names checked against the AWS documentation on the date in the header.
@@ -664,6 +694,20 @@ classical:
         SecurityPolicy_TLS13_1_3_2025_09 for Regional and private domains, or
         SecurityPolicy_TLS13_2025_EDGE for edge-optimised domains.
 
+  # After the TLS 1.2 rules: a TLS 1.3-only policy fixes most of these in one move.
+  - id: tls-cipher-not-aes-gcm
+    match:
+      details: { ciphers: "^(?!.*GCM).+$" }
+    assess:
+      classicalStatus: weak
+      policyStatus: not_approved
+      rationale: >-
+        The policy allows cipher suites that are not AES-GCM, such as CBC-mode or
+        ChaCha20-Poly1305 suites. The ISM requires AES-GCM for TLS (ISM-1369).
+      recommendedAction: >-
+        Move to a security policy whose cipher suites are all AES-GCM, such as
+        ELBSecurityPolicy-TLS13-1-3-FIPS-PQ-2025-09 on a load balancer.
+
   - id: vpn-ikev1
     match:
       service: [vpn]
@@ -671,7 +715,9 @@ classical:
     assess:
       classicalStatus: weak
       policyStatus: not_approved
-      rationale: The tunnel permits IKEv1, which cannot use post-quantum key exchange.
+      rationale: >-
+        The tunnel permits IKEv1. The ISM requires IKEv2 for IPsec (ISM-1233), and
+        IKEv1 cannot use post-quantum key exchange.
       recommendedAction: Restrict the tunnel to IKEv2.
 
   - id: classical-ok

@@ -238,6 +238,10 @@ const CLASSICAL: Record<string, [Finding, Expected]> = {
     endpoint("vpn", { details: { phase1DhGroups: [20], phase1Integrity: ["SHA1", "SHA2-256"] } }),
     { classicalStatus: "deprecated", priority: 1 },
   ],
+  "vpn-sha1-integrity-phase2": [
+    endpoint("vpn", { details: { phase1DhGroups: [20], phase1Integrity: ["SHA2-384"], phase2Integrity: ["SHA1", "SHA2-256"] } }),
+    { classicalStatus: "deprecated", priority: 1, policyStatus: "not_approved" },
+  ],
   "rsa-1024": [
     finding({ algorithm: "RSA", parameter: "1024", assetType: "certificate" }),
     { classicalStatus: "deprecated", priority: 1, quantumStatus: "vulnerable" },
@@ -245,6 +249,16 @@ const CLASSICAL: Record<string, [Finding, Expected]> = {
   "sha1-signature": [
     finding({ algorithm: "RSA", parameter: "2048", assetType: "certificate", details: { signatureAlgorithm: "SHA1WITHRSA" } }),
     { classicalStatus: "deprecated", priority: 1 },
+  ],
+  "tls-no-forward-secrecy": [
+    // AES256-GCM-SHA384 is AES-GCM but uses RSA key exchange.
+    endpoint("elbv2", { ...hybridListener, details: { ...hybridDetails, protocols: ["TLSv1.2", "TLSv1.3"], ciphers: ["TLS_AES_256_GCM_SHA384", "ECDHE-RSA-AES256-GCM-SHA384", "AES256-GCM-SHA384"] } }),
+    { classicalStatus: "weak", priority: 4, policyStatus: "not_approved" },
+  ],
+  "tls-cipher-not-aes-gcm": [
+    // TLS 1.3 only with forward secrecy, but ChaCha20-Poly1305 is not AES-GCM.
+    endpoint("elbv2", { ...hybridListener, details: { ...hybridDetails, protocols: ["TLSv1.3"], ciphers: ["TLS_AES_256_GCM_SHA384", "TLS_CHACHA20_POLY1305_SHA256"] } }),
+    { classicalStatus: "weak", priority: 4, policyStatus: "not_approved" },
   ],
   "tls-1-2-load-balancer": [
     endpoint("elbv2", { ...hybridListener, details: { ...hybridDetails, protocols: ["TLSv1.2", "TLSv1.3"], ciphers: ["TLS_AES_256_GCM_SHA384"] } }),
@@ -266,7 +280,7 @@ const CLASSICAL: Record<string, [Finding, Expected]> = {
   "vpn-ikev1": [
     endpoint("vpn", { details: { phase1DhGroups: [20], ikeVersions: ["ikev1", "ikev2"] } }),
     // Weak, not broken: the priority stays where the quantum rule put it.
-    { classicalStatus: "weak", priority: 2 },
+    { classicalStatus: "weak", priority: 2, policyStatus: "not_approved" },
   ],
   "classical-ok": [
     finding({ algorithm: "AES", parameter: "256", purpose: "encryption_at_rest" }),
@@ -359,6 +373,23 @@ describe("default rules", () => {
     // ECDSA on a NIST curve stays approved until 2030.
     const p384 = assess(finding(kmsAlgorithm("ECC_NIST_P384", "SIGN_VERIFY")), rules);
     expect(p384).toMatchObject({ ruleId: "classical-signature", policyStatus: "approved_until_2030" });
+  });
+
+  test("TLS suites that are AES-GCM with forward secrecy are not flagged", () => {
+    const suites = (ciphers: string[]) =>
+      assess(endpoint("elbv2", { ...hybridListener, details: { ...hybridDetails, protocols: ["TLSv1.3"], ciphers } }), rules);
+    expect(suites(["TLS_AES_128_GCM_SHA256", "TLS_AES_256_GCM_SHA384"]).classicalStatus).toBe("ok");
+    // A CBC suite with ECDHE has forward secrecy but is not AES-GCM (ISM-1369).
+    expect(suites(["ECDHE-RSA-AES128-SHA256"]).ruleId).toBe("hybrid-elb-policy+tls-cipher-not-aes-gcm");
+    // RSA key exchange has no forward secrecy (ISM-1453).
+    expect(suites(["AES128-GCM-SHA256"]).ruleId).toBe("hybrid-elb-policy+tls-no-forward-secrecy");
+    expect(suites(["DHE-RSA-AES256-GCM-SHA384"]).classicalStatus).toBe("ok");
+  });
+
+  test("IKEv1 is reported against ISM-1233", () => {
+    const tunnel = assess(endpoint("vpn", { details: { ikeVersions: ["ikev1", "ikev2"] } }), rules);
+    expect(tunnel.rationale).toMatch(/ISM-1233/);
+    expect(assess(endpoint("vpn", { details: { ikeVersions: ["ikev2"] } }), rules).classicalStatus).toBe("ok");
   });
 
   test("the recommended additional VPN method is 37, never 35", () => {
