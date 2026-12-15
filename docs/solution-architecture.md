@@ -336,6 +336,7 @@ are those cited in the rule text.
 | `classical-vpn-key-exchange` | Any other VPN tunnel | Vulnerable, until 2030, P2 |
 | `classical-transfer-key-exchange` | Any other Transfer Family server | Vulnerable, until 2030, P1 internet, P2 otherwise |
 | `classical-classic-load-balancer` | Classic Load Balancer listener | Vulnerable, until 2030, P1 internet, P2 otherwise |
+| `classical-api-gateway` | Any other API Gateway domain | Vulnerable, until 2030, P1 internet, P2 otherwise |
 | `classical-endpoint-key-exchange` | Any other protocol endpoint | Vulnerable, until 2030, P1 internet, P2 otherwise |
 | `unapproved-eddsa` | EdDSA (Ed25519) key | Vulnerable, not approved, P3 |
 | `unapproved-secp256k1` | Key on the secp256k1 curve | Vulnerable, not approved, P3 |
@@ -356,6 +357,7 @@ are those cited in the rule text.
 
 | Rule ID | Matches | Result |
 | --- | --- | --- |
+| `api-gateway-below-1-2` | API Gateway minimum version is below TLS 1.2 | Broken today, not approved, P1 |
 | `tls-below-1-2` | Policy accepts SSL, TLS 1.0 or TLS 1.1 | Broken today, not approved, P1 |
 | `tls-minimum-below-1-2` | Lowest accepted version is below TLS 1.2 | Broken today, not approved, P1 |
 | `broken-cipher` | 3DES, RC4, MD5 or SHA-1 cipher suite | Broken today, not approved, P1 |
@@ -376,9 +378,15 @@ are those cited in the rule text.
 | `vpn-ikev1` | Tunnel permits IKEv1 | Weak, not approved (ISM-1233) |
 | `classical-ok` | Anything else (catch-all) | OK |
 
+**API Gateway is an exception to the TLS 1.3 advice.** No API Gateway policy offers
+post-quantum key exchange and accepts TLS 1.3 only, so a domain cannot meet both goals.
+The rules advise the post-quantum policy first, because recorded traffic cannot be
+protected later, and tell the reader to record the TLS 1.2 gap against ISM-1139. The
+finding is still marked not approved. The owner chose this order on 15 December 2026.
+
 ### 7.5 Facts the rules depend on that AWS does not return
 
-Two facts come from hand-checked tables in `lib/aws/tls-policies.ts`, not from an API:
+Three facts come from hand-checked tables in `lib/aws/tls-policies.ts`, not from an API:
 
 - **Load balancer key exchange groups.** `DescribeSSLPolicies` returns protocols and
   ciphers but not groups. The table maps each policy with PQ in its name to hybrid
@@ -386,10 +394,12 @@ Two facts come from hand-checked tables in `lib/aws/tls-policies.ts`, not from a
   finding. A PQ-named policy missing from the table is reported by
   `unlisted-elb-pq-policy` for a check by hand; it is never guessed.
 - **CloudFront TLS 1.3-only policies.** Used by the readiness figure.
+- **Services without a ready setting.** API Gateway only. Used by the readiness figure
+  to count those endpoints separately.
 
-Both carry the date they were checked (`TLS_POLICY_GROUPS_CHECKED_ON`). Security
+All three carry the date they were checked (`TLS_POLICY_GROUPS_CHECKED_ON`). Security
 policy names quoted in rule text were checked on the date in the rules file header
-(`awsNamesCheckedOn`). Re-check all three when AWS adds or renames a policy.
+(`awsNamesCheckedOn`). Re-check them all when AWS adds or renames a policy.
 
 ### 7.6 Readiness figures
 
@@ -407,6 +417,13 @@ its quantum status is hybrid or post-quantum and none of these holds:
 - it is a VPN tunnel without an ML-KEM round required on both phase 1 and phase 2.
 
 The dial lists how many endpoints missed for each reason.
+
+**Endpoints with no ready setting.** Endpoints of a service for which AWS offers no ready
+setting are left out of the percentage and shown as a separate count, with how many of
+them already offer post-quantum key exchange. Today that is API Gateway only. They are
+still assessed, prioritised and listed as findings. If a scan finds a ready endpoint of
+such a service, the list is out of date, so all of that service's endpoints count again.
+Classic Load Balancers stay in the percentage, because their owner can replace them.
 
 **Signatures and certificates.** The percentage, rounded down, of customer-managed
 signing keys, certificates and certificate authorities that use ML-DSA-65 or
@@ -521,9 +538,14 @@ numbers and margin markings.
 
 - It reads configuration, not traffic. An endpoint counted as ready only uses
   post-quantum key exchange with clients that support it.
-- It covers the AWS services listed in section 6. Cryptography inside applications,
-  on EC2 instances and containers, and in third-party products is not seen.
+- It covers the 12 AWS services listed in section 6, which is the agreed scope of the
+  first version. Other AWS services that use cryptography are not checked and do not
+  appear as coverage gaps. Section 14 proposes which to add.
+- Cryptography inside applications, on EC2 instances and containers, and in
+  third-party products is not seen.
 - It scans one AWS account at a time.
+- Only for endpoints does it show where AWS offers no ready option. It does not do so
+  for certificates. Section 15 lists the AWS limits.
 
 **Not yet done**
 
@@ -533,9 +555,207 @@ numbers and margin markings.
 
 **Open decisions**
 
+- Approval of the proposed service roadmap (section 14).
 - Legal owner of the repository, and the licence.
 - Product name and domain. A Clerk production instance needs the domain.
 - Default classification marking for reports.
 - Whether hosting on platforms headquartered in the United States is acceptable for
   the intended clients. A self-hosted design may be required for government use.
 - Moving the Vercel project to a company team on a paid plan.
+
+## 14. Proposed service roadmap
+
+> **This is a proposal.** None of the phases is approved or built. Only the change to the
+> readiness figure (section 14.3) is approved and built. The approval record in section
+> 14.4 shows what has been decided. The tool still checks only the 12 services in
+> section 6.
+
+### 14.1 How services were ranked
+
+1. **Key exchange comes first.** Traffic recorded today can be decrypted later, so
+   classical key exchange is already a risk.
+2. **Signatures and certificates come second.** They can only be forged once a capable
+   quantum computer exists, but long-lived keys take time to replace.
+3. **On or off settings and storage come last.** AES-256 already holds up against
+   quantum attack. The useful finding here is encryption that is turned off.
+
+Within each group, a service ranks higher when an AWS API reports the setting, because
+the tool reads configuration and does not probe endpoints.
+
+### 14.2 Proposed phases
+
+API fields were checked against the AWS documentation on 15 December 2026. The
+permissions are the expected ones and must be confirmed when each collector is built.
+
+**Phase 1: network endpoints**
+
+| Service | What AWS reports | Why add it | New permissions |
+| --- | --- | --- | --- |
+| OpenSearch Service | TLS security policy, whether HTTPS is enforced | Often holds logs and search data. One policy offers post-quantum key exchange, so a customer can act on the finding | `es:ListDomainNames`, `es:DescribeDomains` |
+| IoT Core | Security policy for each domain configuration | Devices stay in service for years and are slow to update. The documented policies list no post-quantum key exchange | `iot:ListDomainConfigurations`, `iot:DescribeDomainConfiguration` |
+| Client VPN | Server certificate and transport, but no TLS policy | Carries staff remote access. AWS documents hybrid ML-KEM for TLS 1.3 clients, so the collector would record a documented fact, as it does for CloudFront | `ec2:DescribeClientVpnEndpoints` |
+
+**Phase 2: signing keys and certificates**
+
+| Service | What AWS reports | Why add it | New permissions |
+| --- | --- | --- | --- |
+| IAM server certificates | The public certificate, from which the algorithm and expiry can be read | Certificates uploaded here are outside Certificate Manager, so the tool misses them today | `iam:ListServerCertificates`, `iam:GetServerCertificate` |
+| AWS Signer | Signing platform, and any algorithm override | Code signatures may need to be trusted for years | `signer:ListSigningProfiles`, `signer:GetSigningProfile` |
+| EC2 key pairs | Key type: RSA or Ed25519 | Used for administrator access. The ISM does not approve Ed25519 | `ec2:DescribeKeyPairs` |
+| CloudFront public keys | The public key | Verifies signed URLs and cookies. CloudFront supports RSA 2048 and ECDSA P-256 only | `cloudfront:ListPublicKeys` |
+| SES email signing (DKIM) | RSA key length, for keys that SES generates | Finds 1024-bit RSA keys, which are weak today | `ses:ListEmailIdentities`, `ses:GetEmailIdentity` |
+
+**Phase 3: on or off settings and storage**
+
+| Service | What AWS reports | Why add it | New permissions |
+| --- | --- | --- | --- |
+| ElastiCache | Whether encryption in transit is on and required, and the storage encryption type | Finds unencrypted traffic and storage. Key exchange is not reported | `elasticache:DescribeReplicationGroups` |
+| MSK | Whether clients use TLS, plaintext or both | Finds plaintext traffic. Key exchange is not reported | `kafka:ListClustersV2` |
+| Direct Connect | MACsec encryption mode and status | Finds private links without link encryption | `directconnect:DescribeConnections` |
+| EFS | Whether storage is encrypted, and the KMS key | Finds unencrypted file systems and links them to their key | `elasticfilesystem:DescribeFileSystems` |
+
+**Not yet researched:** EBS, DynamoDB, Redshift, Cognito, Secrets Manager, SQS and EKS.
+Each needs the same check of what its API reports before it is given a phase.
+
+### 14.3 Effect on the readiness figure
+
+Phase 1 adds endpoints to the readiness figure (section 7.6), and under the current
+definition **none of the three services could count as ready**:
+
+- the OpenSearch Service post-quantum policy also accepts TLS 1.2,
+- no IoT Core policy documents post-quantum key exchange,
+- Client VPN endpoints also accept TLS 1.2.
+
+An account's percentage could therefore fall after an update although nothing in the
+account changed, and the customer could not fix it.
+
+**Decision, 15 December 2026:** the definition stays strict, and endpoints with no ready
+option from AWS are shown as a separate count, outside the percentage.
+
+The separate count is **built** (section 7.6), ahead of Phase 1, because API Gateway
+domains in the first version had the same problem (section 15.1). Each Phase 1 service
+must be added to the list in `lib/aws/tls-policies.ts` if it still has no ready option
+when its collector is built.
+
+### 14.4 Approvals
+
+Each phase needs its own approvals. Approving one does not approve the next.
+
+| Approval | Approver | Needed before | Why |
+| --- | --- | --- | --- |
+| Phase scope and order | Repository owner | Work on the phase starts | `BUILD_SPEC.md` fixes the services in scope and must be updated first |
+| Readiness figure (section 14.3) | Repository owner | Phase 1 starts | It changes the headline result. Built ahead of Phase 1 |
+| New or changed rules | Repository owner, against the current ISM | Release | Only the owner signs off the rules file (section 7) |
+| New read-only permissions | Repository owner, after a security review | Release | The permissions policy is a security control (section 10) |
+| Production release | Repository owner | Deployment | Releases are made on the owner's instruction (section 11) |
+| Updated role in the scanned account | Owner of that AWS account | The new services can be scanned there | Existing roles do not gain permissions by themselves. Until the role is updated, the new services show as coverage gaps |
+
+**Approval record**
+
+| Item | Status | Approver | Date |
+| --- | --- | --- | --- |
+| First version: 12 services | Accepted | Repository owner | 15 December 2026 |
+| Readiness figure (section 14.3) | Approved | Repository owner | 15 December 2026 |
+| Phase 1: network endpoints | Pending | | |
+| Phase 2: signing keys and certificates | Pending | | |
+| Phase 3: on or off settings and storage | Pending | | |
+
+### 14.5 What each new service needs
+
+- A collector that only reads settings and never returns key or secret values.
+- The new operations on the allow-list in `lib/aws/read-only-guard.ts`, which blocks
+  anything not named there.
+- The new permissions in `policies/aws-readonly-policy.json` and the CloudFormation
+  template, with the action count in section 5.3 updated.
+- A rule and its fixture where the existing rules do not fit.
+- Example responses for demonstration mode, and collector tests.
+- Updates to this document and the user manual.
+
+## 15. Where AWS does not yet support post-quantum cryptography
+
+Some settings cannot be made post-quantum ready today, whatever the customer does,
+because AWS does not offer the option. This section lists them so that a low result is
+not mistaken for a customer's mistake.
+
+It was checked against the AWS documentation on **15 December 2026**. AWS changes this
+often, so check it again before relying on it. The main source is the AWS page
+[Post-Quantum Confidentiality Readiness on AWS](https://aws.amazon.com/security/post-quantum-cryptography/aws-pq-readiness-confidentiality/),
+which covers key exchange only. Where the documentation is silent, this section says
+"not documented", which does not prove that the feature is missing.
+
+### 15.1 Services in scope that cannot be ready
+
+| Service | Limitation | Effect on the result | What the customer can do now |
+| --- | --- | --- | --- |
+| Classic Load Balancer | No post-quantum key exchange and no TLS 1.3. AWS states it has no plan to add post-quantum support | Never counts as ready, and lowers the percentage | Move to an Application or Network Load Balancer |
+| API Gateway, Regional and private REST API domains | The policies with post-quantum key exchange also accept TLS 1.2. The policies that accept only TLS 1.3 are not post-quantum | Counted separately | Use a policy with `PQ` in its name, and record the TLS 1.2 gap (ISM-1139). Clients that support ML-KEM are then protected |
+| API Gateway, edge-optimised domains | No policy is listed as post-quantum | Counted separately | Use a Regional domain with a `PQ` policy, or put a CloudFront distribution you manage in front of it |
+| API Gateway, HTTP API domains | AWS lists post-quantum support for REST APIs only. The only minimum version offered is TLS 1.2 | Counted separately | Use a REST API where post-quantum key exchange is needed |
+| Certificate Manager | Certificates can use RSA or ECDSA only, whether requested or imported | Imported and private certificates count in the signature figure and can never be ready. Certificates issued by Amazon are left out of it | Keep certificate lifetimes short and automate renewal, so the algorithm can be changed quickly |
+
+A Classic Load Balancer is different from the others: waiting will not help, but the
+customer can fix it by moving. That is why it stays in the percentage.
+
+### 15.2 Services in scope with partial support
+
+These can count as ready, but not for every use or not at the strength the ISM prefers.
+
+| Service | What works | What is missing |
+| --- | --- | --- |
+| Application Load Balancer | Hybrid ML-KEM, and ML-KEM-1024 alone through the CNSA 2.0 policies | Those policies still accept a classical fallback (secp384r1). Listener certificates are RSA or ECDSA only |
+| Network Load Balancer | Hybrid ML-KEM | The ML-KEM-1024 policies were announced for Application Load Balancers only. Listener certificates are RSA or ECDSA only |
+| CloudFront | Hybrid ML-KEM-768 from viewers | No ML-KEM-1024. AWS lists connections to origins as "coming soon". Certificates and signed URL keys are RSA or ECDSA only |
+| Site-to-Site VPN | ML-KEM-768 or ML-KEM-1024 as an extra round, with IKEv2 | Always runs after a Diffie-Hellman exchange, so ML-KEM alone is not possible. The customer's own gateway must support it too. ML-DSA certificates for tunnel authentication are not documented |
+| Transfer Family | Hybrid ML-KEM-768 and ML-KEM-1024 for SFTP | No ML-KEM alone. SSH keys are RSA, ECDSA or Ed25519 only. Support for FTPS and AS2 is not documented |
+
+**Effect of the ISM.** The ISM approves ML-KEM-768 only until 2030 and does not
+recommend hybrid schemes. CloudFront offers nothing stronger than ML-KEM-768, and only
+Application Load Balancers offer ML-KEM-1024 alone. Being counted as ready today is
+therefore an interim state for most endpoints.
+
+### 15.3 Gaps the tool does not report
+
+These connections have an AWS limitation, but the tool does not read them, so nothing
+appears in the results.
+
+| Connection | Limitation |
+| --- | --- |
+| API Gateway to its backend | TLS 1.2 only, so post-quantum key exchange is not possible |
+| CloudFront to its origin | Post-quantum key exchange is listed as "coming soon" |
+| Amazon S3 Multi-Region Access Points | The only S3 endpoints without post-quantum key exchange |
+| RDS for Oracle, SQL Server and Db2 | Not on the AWS list of databases with post-quantum key exchange |
+
+**Not an AWS limitation.** Recent versions of RDS for PostgreSQL, MySQL and MariaDB,
+and of Aurora PostgreSQL and MySQL, do support hybrid post-quantum key exchange. The
+tool does not read that setting yet. It reports only storage encryption and the
+certificate authority for RDS.
+
+### 15.4 Services in scope without these limits
+
+- **KMS** supports ML-DSA signing keys and ML-KEM keys. ML-KEM is not available in
+  every region.
+- **Private CA** supports ML-DSA. It can issue ML-DSA certificates, but Certificate
+  Manager and the load balancers cannot use them.
+- **S3 and RDS storage** use AES-256, which already holds up against quantum attack.
+
+### 15.5 How to read the results
+
+- **The key exchange percentage covers only endpoints the customer can fix.** Read it
+  with the separate count beside it. An account at 100% can still have API Gateway
+  domains that are not ready.
+- **The signature percentage may not be able to reach 100%.** One imported certificate is
+  enough to prevent it. The separate count covers endpoints only, not certificates.
+- **Waiting is still a risk for key exchange.** Traffic recorded today can be decrypted
+  later. Where AWS has no ready option, use the best one available, record the gap in
+  the transition plan and avoid sending data through it that must stay secret for years.
+
+### 15.6 Keeping this section current
+
+Check this section whenever the facts in section 7.5 are checked, and before each
+release. When AWS closes a gap:
+
+1. update the tables above and the check date,
+2. update `lib/aws/tls-policies.ts` if a load balancer or CloudFront policy changed, and
+   remove the service from its list of services without a ready setting,
+3. update any rule whose advice says the option does not exist,
+4. check that `lib/readiness.ts` would count the new option as ready.

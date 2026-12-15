@@ -146,9 +146,15 @@ You can start 20 scans a day. The count resets at midnight UTC.
 ### Readiness
 
 The dial at the top is the headline figure: the percentage of your in-transit
-endpoints that offer post-quantum key exchange. In-transit endpoints are load
-balancer listeners, CloudFront distributions, API Gateway custom domains, VPN tunnels
-and Transfer Family servers.
+endpoints that offer post-quantum key exchange and accept nothing older than TLS 1.3.
+In-transit endpoints are load balancer listeners, CloudFront distributions, API Gateway
+custom domains, VPN tunnels and Transfer Family servers.
+
+Under the dial, **Not ready** lists why endpoints missed. API Gateway domains are
+**counted separately** and are not in the percentage, because AWS offers no setting that
+would make them ready. They still appear in the findings, and you should still choose a
+policy with `PQ` in its name where you can. Those policies also accept TLS 1.2, which the
+ISM does not approve, so record that gap in your transition plan.
 
 Beside it are counts of what was found, including how many endpoints are
 internet-facing and how many settings are broken or deprecated today.
