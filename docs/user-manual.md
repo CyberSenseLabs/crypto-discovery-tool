@@ -225,7 +225,7 @@ each button so that you can later confirm a file has not been altered.
 4. In the print window, choose A4 and keep background graphics on. To make a PDF,
    choose **Save as PDF** as the printer.
 
-The report contains: a cover, an executive summary, why this matters, readiness at a
+The report contains: a cover, a contents page with links, an executive summary, why this matters, readiness at a
 glance, priority actions, findings by service, coverage and limits, the method, and
 an appendix listing every asset.
 

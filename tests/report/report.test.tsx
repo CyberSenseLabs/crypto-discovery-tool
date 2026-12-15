@@ -84,15 +84,42 @@ describe("report from the example scan", () => {
     render(<Report scan={scan} marking="" />);
     expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("Post-quantum readiness report");
     expect(screen.getAllByRole("heading", { level: 2 }).map((h) => h.textContent)).toEqual([
-      "Executive summary",
-      "Why this matters",
-      "Readiness at a glance",
-      "Priority actions",
-      "Findings by service",
-      "Coverage and limits",
-      "Method",
-      "Appendix: inventory",
+      "Contents",
+      "1. Executive summary",
+      "2. Why this matters",
+      "3. Readiness at a glance",
+      "4. Priority actions",
+      "5. Findings by service",
+      "6. Coverage and limits",
+      "7. Method",
+      "8. Appendix: inventory",
     ]);
+  });
+
+  test("every contents entry links to its heading", () => {
+    const { container } = render(<Report scan={scan} marking="" />);
+    const contents = screen.getByRole("navigation", { name: "Contents" });
+    const links = within(contents).getAllByRole("link");
+    expect(links).toHaveLength(8 + findingsNeedingWork(scan.findings).length);
+    for (const link of links) {
+      const heading = container.querySelector(link.getAttribute("href")!);
+      expect(heading?.tagName).toMatch(/^H[23]$/);
+      expect(heading?.textContent).toBe(link.textContent);
+    }
+  });
+
+  test("the rules note and the ASD sources are footnotes, each with a mark in the text", () => {
+    render(<Report scan={scan} marking="" />);
+    const summary = screen.getByRole("region", { name: "1. Executive summary" });
+    const why = screen.getByRole("region", { name: "2. Why this matters" });
+    const rules = within(summary).getByRole("note", { name: "Footnote 1" });
+    const source = within(why).getByRole("note", { name: "Footnote 2" });
+    expect(rules.textContent).toMatch(/^1 Rules version 0\.1\.0\. .*provisional\.$/);
+    expect(source.textContent).toMatch(/^2 Source: ASD Information Security Manual/);
+    expect(within(summary).getByRole("link", { name: "Footnote 1" }).getAttribute("href")).toBe(`#${rules.id}`);
+    for (const mark of within(why).getAllByRole("link", { name: "Footnote 2" })) {
+      expect(mark.getAttribute("href")).toBe(`#${source.id}`);
+    }
   });
 
   test("the cover shows account, date, tool version and data source", () => {
@@ -120,7 +147,7 @@ describe("report from the example scan", () => {
 
   test("explains the 2030 deadline with a link whose address is also printed", () => {
     render(<Report scan={scan} marking="" />);
-    const why = screen.getByRole("region", { name: "Why this matters" });
+    const why = screen.getByRole("region", { name: "2. Why this matters" });
     expect(why.textContent).toMatch(/will not be approved\s+beyond 2030/);
     expect(why.textContent).toMatch(/ML-KEM-768 and ML-DSA-65 are\s+approved only until 2030/);
     expect(why.textContent).toMatch(/plan by the end\s+of 2026/);
@@ -134,7 +161,7 @@ describe("report from the example scan", () => {
 
   test("shows readiness with its definition and the per-service split", () => {
     render(<Report scan={scan} marking="" />);
-    const section = screen.getByRole("region", { name: "Readiness at a glance" });
+    const section = screen.getByRole("region", { name: "3. Readiness at a glance" });
     expect(
       within(section).getByRole("img", { name: /^22% ready: 2 of 9 in-transit endpoints are post-quantum ready/ }),
     ).toBeDefined();
@@ -152,17 +179,17 @@ describe("report from the example scan", () => {
 
   test("shows each asset's ISM status, with the totals", () => {
     render(<Report scan={scan} marking="" />);
-    const section = screen.getByRole("region", { name: "Readiness at a glance" });
+    const section = screen.getByRole("region", { name: "3. Readiness at a glance" });
     expect(within(section).getByRole("heading", { name: "All assets against the ISM" })).toBeDefined();
-    const findings = screen.getByRole("region", { name: "Findings by service" });
+    const findings = screen.getByRole("region", { name: "5. Findings by service" });
     expect(within(findings).getAllByText("ISM-approved until 2030").length).toBeGreaterThan(0);
-    const appendix = screen.getByRole("region", { name: "Appendix: inventory" });
+    const appendix = screen.getByRole("region", { name: "8. Appendix: inventory" });
     expect(within(appendix).getAllByText("Meets the ISM 2030 target").length).toBeGreaterThan(0);
   });
 
   test("lists every priority action, not only the first five", () => {
     render(<Report scan={scan} marking="" />);
-    const section = screen.getByRole("region", { name: "Priority actions" });
+    const section = screen.getByRole("region", { name: "4. Priority actions" });
     const rows = within(section).getAllByRole("row").length - 1;
     const distinct = new Set(
       scan.findings
@@ -175,7 +202,7 @@ describe("report from the example scan", () => {
 
   test("findings by service shows each asset needing work with the reason", () => {
     render(<Report scan={scan} marking="" />);
-    const section = screen.getByRole("region", { name: "Findings by service" });
+    const section = screen.getByRole("region", { name: "5. Findings by service" });
     const needingWork = scan.findings.filter((f) => f.assessment.priority < 4);
     const rows = within(section).getAllByRole("row").filter((r) => within(r).queryAllByRole("cell").length > 0);
     expect(rows).toHaveLength(needingWork.length);
@@ -187,7 +214,7 @@ describe("report from the example scan", () => {
 
   test("coverage lists what was not read and what the scan cannot see", () => {
     render(<Report scan={scan} marking="" />);
-    const section = screen.getByRole("region", { name: "Coverage and limits" });
+    const section = screen.getByRole("region", { name: "6. Coverage and limits" });
     expect(section.textContent).toMatch(/Transfer Family in us-east-1: access denied/);
     expect(section.textContent).toContain("1 individual resource could not be read.");
     expect(section.textContent).toContain("It never reads key material, secrets or stored data.");
@@ -195,7 +222,7 @@ describe("report from the example scan", () => {
 
   test("method prints the rules version and that the ISM check has not been done", () => {
     render(<Report scan={scan} marking="" />);
-    const section = screen.getByRole("region", { name: "Method" });
+    const section = screen.getByRole("region", { name: "7. Method" });
     expect(section.textContent).toContain("Rules version 0.1.0.");
     expect(section.textContent).toMatch(/have not yet been checked against the ASD/);
     expect(section.textContent).toContain("ap-southeast-2, us-east-1");
@@ -207,7 +234,7 @@ describe("report from the example scan", () => {
       rules: { ...scan.rules!, ismVersion: "ISM December 2026", ismCheckedOn: "2026-12-20" },
     };
     render(<Report scan={verified} marking="" />);
-    const section = screen.getByRole("region", { name: "Method" });
+    const section = screen.getByRole("region", { name: "7. Method" });
     expect(section.textContent).toContain(
       "Rules version 0.1.0, checked against ISM December 2026 on 2026-12-20.",
     );
@@ -216,7 +243,7 @@ describe("report from the example scan", () => {
 
   test("the appendix lists every asset with its ARN", () => {
     render(<Report scan={scan} marking="" />);
-    const section = screen.getByRole("region", { name: "Appendix: inventory" });
+    const section = screen.getByRole("region", { name: "8. Appendix: inventory" });
     expect(within(section).getAllByRole("row")).toHaveLength(scan.findings.length + 1);
     for (const { finding } of scan.findings) {
       expect(within(section).getAllByText(finding.resourceArn).length).toBeGreaterThan(0);
@@ -275,6 +302,22 @@ describe("print stylesheet", () => {
     expect(css).toContain('content: "Page " counter(page) " of " counter(pages);');
     expect(css).toMatch(/\.report tr,[^}]*break-inside: avoid;/);
     expect(css).toMatch(/\.report thead\s*{\s*display: table-header-group;/);
+  });
+
+  test("a footnote moves with the block before it, and only the cover skips the page break", () => {
+    expect(css).toMatch(/\.has-footnote > \.report-flow > :last-child\s*{[^}]*break-inside: avoid;/);
+    expect(css).toMatch(/\.report-section\.report-cover\s*{[^}]*break-before: auto;/);
+  });
+
+  test("every long table gives Safari as many column widths as it has columns", () => {
+    const { container } = render(<Report scan={scan} marking="" />);
+    const tables = container.querySelectorAll<HTMLTableElement>("table.long-table");
+    expect(tables.length).toBe(2 + findingsNeedingWork(scan.findings).length);
+    for (const table of tables) {
+      const widths = table.style.getPropertyValue("--columns").split(" ");
+      expect(widths).toHaveLength(table.querySelectorAll("th[scope='col']").length);
+    }
+    expect(css).toMatch(/@supports \(font: -apple-system-body\)/);
   });
 
   test("the report has its own light theme", () => {
