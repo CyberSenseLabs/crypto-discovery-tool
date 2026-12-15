@@ -137,4 +137,5 @@ npm test
 
 ## Licence
 
-To be decided.
+Proprietary, for internal use by Cyber Sense only. Copyright (c) 2026 Marcel Lammerse,
+Cyber Sense. All rights reserved. See [LICENSE](LICENSE).
