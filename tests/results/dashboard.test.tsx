@@ -140,7 +140,7 @@ describe("result helpers", () => {
 
   test("CloudTrail rows are merged across regions and principals", () => {
     const summary = keyExchangeSummary(scan.cloudTrail.rows);
-    expect(summary.byClass).toEqual({ post_quantum: 14, classical: 15, not_logged: 4 });
+    expect(summary.byClass).toEqual({ post_quantum: 14, pre_standard: 0, classical: 15, not_logged: 4 });
     expect(summary.total).toBe(33);
     expect(summary.top[0]).toMatchObject({ keyExchange: "X25519MLKEM768", count: 14 });
   });

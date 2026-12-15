@@ -38,6 +38,7 @@ const PRIORITY_MEANING: Record<Priority, string> = {
 };
 const KEY_EXCHANGE_LABEL = {
   post_quantum: "Post-quantum or hybrid",
+  pre_standard: "Pre-standard Kyber",
   classical: "Classical",
   not_logged: "Not logged by the service",
 } as const;
@@ -221,8 +222,14 @@ export function Report({ scan, marking }: { scan: ScanState; marking: string }) 
             The ASD Information Security Manual says DH, ECDH, ECDSA and RSA will not be approved
             beyond 2030. It approves ML-KEM for key establishment and ML-DSA for digital
             signatures, prefers ML-KEM-1024 and ML-DSA-87, and expects a post-quantum transition
-            plan to be developed, implemented and maintained. It also withdraws approval of
-            AES-128, AES-192, SHA-224 and SHA-256 after 2030.
+            plan to be developed, implemented and maintained. ML-KEM-768 and ML-DSA-65 are
+            approved only until 2030, and ML-KEM-512 and ML-DSA-44 are not approved at all. The
+            manual also withdraws approval of AES-128, AES-192, SHA-224 and SHA-256 after 2030.
+          </p>
+          <p>
+            ASD&apos;s planning guidance sets three milestones: have a transition plan by the end
+            of 2026, have started the transition by the end of 2028, and complete it by the end
+            of 2030.
           </p>
           <p>
             The manual does not recommend hybrid schemes, which pair a traditional algorithm with
@@ -302,6 +309,8 @@ export function Report({ scan, marking }: { scan: ScanState; marking: string }) 
                 AWS APIs, {exchange.byClass.post_quantum} negotiated post-quantum or hybrid key
                 exchange, {exchange.byClass.classical} classical, and{" "}
                 {exchange.byClass.not_logged} were not logged by the service.
+                {exchange.byClass.pre_standard > 0 &&
+                  ` ${exchange.byClass.pre_standard} used Kyber, the pre-standard draft of ML-KEM, which is not an approved algorithm.`}
               </p>
               <table className="text-sm">
                 <thead>

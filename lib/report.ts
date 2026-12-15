@@ -11,7 +11,7 @@ export const ISM_SOURCE = {
   url: "https://www.cyber.gov.au/ism/latest/guidelines-for-cryptography",
   planningTitle: "ASD, Planning for post-quantum cryptography",
   planningUrl: "https://www.cyber.gov.au/publication/planning-for-post-quantum-cryptography",
-  readOn: "14 December 2026",
+  readOn: "15 December 2026",
 } as const;
 
 /**

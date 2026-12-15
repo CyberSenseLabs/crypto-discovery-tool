@@ -428,18 +428,61 @@ quantum:
       recommendedAction: Use a symmetric KMS key, or ML-KEM, for new data.
 
   # --- Classical signatures and certificates -------------------------------------
+  # The ISM stops approving RSA and ECDSA after 2030 and targets ML-DSA-87 (ISM-1917).
+  # A certificate or CA that expires after 2030 outlives that approval, so it ranks
+  # above other signatures. notAfter is an ISO date; the pattern matches 2031 onwards.
+  - id: classical-certificate-beyond-2030
+    match:
+      assetType: [certificate]
+      algorithm: [RSA, ECDSA]
+      details: { notAfter: "^(203[1-9]|20[4-9]\\d|2[1-9]\\d\\d)-" }
+    assess:
+      quantumStatus: vulnerable
+      priority: 2
+      policyStatus: approved_until_2030
+      rationale: >-
+        This certificate or certificate authority expires after 2030, when the ISM
+        stops approving RSA and ECDSA. Everything it signs depends on an algorithm
+        that will be unapproved, and forgeable by a future quantum computer, while
+        the certificate is still valid.
+      recommendedAction: >-
+        Plan its replacement with ML-DSA-87 now, to finish before the end of 2030.
+        For a certificate authority, stand up an ML-DSA-87 hierarchy (AWS Private CA
+        key algorithm ML_DSA_87) and reissue the certificates beneath it.
+
+  - id: classical-signature-aws-managed
+    match:
+      assetType: [certificate]
+      algorithm: [RSA, ECDSA]
+      managedBy: [aws]
+    assess:
+      quantumStatus: vulnerable
+      priority: 3
+      policyStatus: approved_until_2030
+      rationale: >-
+        AWS issues and renews this certificate, and offers RSA and ECDSA only, which
+        the ISM does not approve beyond 2030. A future quantum computer could forge
+        signatures made with its key.
+      recommendedAction: >-
+        You cannot move an AWS-managed certificate to ML-DSA yourself. Choose the
+        strongest option AWS offers (ECDSA P-384), record the dependency in your
+        transition plan, and track AWS support for ML-DSA-87 certificates. Where
+        you control the trust chain, AWS Private CA can issue ML-DSA certificates.
+
   - id: classical-signature
     match: { algorithm: [RSA, ECDSA, ECDH, DH] }
     assess:
       quantumStatus: vulnerable
-      policyStatus: approved_until_2030
       priority: 3
+      policyStatus: approved_until_2030
       rationale: >-
-        RSA and elliptic-curve algorithms are broken by Shor's algorithm. A future
-        quantum computer could forge signatures made with this key.
+        RSA and elliptic-curve algorithms are broken by Shor's algorithm, and the ISM
+        does not approve them beyond 2030. A future quantum computer could forge
+        signatures made with this key.
       recommendedAction: >-
-        Plan a move to ML-DSA as services support it. Give priority to long-lived
-        keys such as certificate authorities and code signing.
+        Plan a move to ML-DSA-87 (key spec ML_DSA_87) before the end of 2030, as
+        services support it. Give priority to long-lived keys such as certificate
+        authorities and code signing.
 
   # --- Symmetric encryption and hashes -------------------------------------------
   - id: symmetric-aes-256
@@ -448,7 +491,9 @@ quantum:
       quantumStatus: symmetric_ok
       policyStatus: meets_target
       priority: 4
-      rationale: AES-256 keeps an adequate security margin against quantum attack.
+      rationale: >-
+        AES-256 keeps an adequate security margin against quantum attack and is the
+        strength the ISM targets for 2030 (ISM-1917).
       recommendedAction: No change needed.
 
   - id: symmetric-aes-short
@@ -457,8 +502,12 @@ quantum:
       quantumStatus: symmetric_weak
       policyStatus: approved_until_2030
       priority: 4
-      rationale: AES with a key shorter than 256 bits is below the long-term bar.
-      recommendedAction: Use AES-256 for new data.
+      rationale: >-
+        The ISM does not approve AES-128 or AES-192 beyond 2030; its target is
+        AES-256 (ISM-1917).
+      recommendedAction: >-
+        Use AES-256 for new data, and re-encrypt data that must stay protected
+        before the end of 2030.
 
   - id: hash-long
     match: { algorithm: [HMAC, SHA], parameter: [SHA-384, SHA-512] }
@@ -466,7 +515,9 @@ quantum:
       quantumStatus: symmetric_ok
       policyStatus: meets_target
       priority: 4
-      rationale: SHA-384 and SHA-512 keep an adequate security margin against quantum attack.
+      rationale: >-
+        SHA-384 and SHA-512 keep an adequate security margin against quantum attack
+        and are the hashes the ISM targets for 2030 (ISM-1917).
       recommendedAction: No change needed.
 
   - id: hash-short
@@ -475,8 +526,10 @@ quantum:
       quantumStatus: symmetric_weak
       policyStatus: approved_until_2030
       priority: 4
-      rationale: SHA-224 and SHA-256 are below the long-term bar.
-      recommendedAction: Use SHA-384 or SHA-512 for new keys.
+      rationale: >-
+        The ISM does not approve SHA-224 or SHA-256 beyond 2030; its targets are
+        SHA-384 and SHA-512 (ISM-1917).
+      recommendedAction: Use SHA-384 or SHA-512 for new keys, and replace this one before the end of 2030.
 
   # --- No encryption --------------------------------------------------------------
   - id: no-encryption-at-rest

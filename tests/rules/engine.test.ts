@@ -170,6 +170,14 @@ const QUANTUM: Record<string, [Finding, Expected]> = {
     }),
     { quantumStatus: "vulnerable", priority: 2 },
   ],
+  "classical-certificate-beyond-2030": [
+    finding({ service: "acm-pca", algorithm: "RSA", parameter: "4096", assetType: "certificate", details: { notAfter: "2036-05-01T00:00:00.000Z" } }),
+    { quantumStatus: "vulnerable", priority: 2, policyStatus: "approved_until_2030" },
+  ],
+  "classical-signature-aws-managed": [
+    finding({ service: "acm", algorithm: "RSA", parameter: "2048", assetType: "certificate", managedBy: "aws", details: { notAfter: "2027-11-01T00:00:00.000Z" } }),
+    { quantumStatus: "vulnerable", priority: 3 },
+  ],
   "classical-signature": [
     finding({ algorithm: "ECDSA", parameter: "P-384", assetType: "certificate" }),
     { quantumStatus: "vulnerable", priority: 3 },
@@ -390,6 +398,33 @@ describe("default rules", () => {
     const tunnel = assess(endpoint("vpn", { details: { ikeVersions: ["ikev1", "ikev2"] } }), rules);
     expect(tunnel.rationale).toMatch(/ISM-1233/);
     expect(assess(endpoint("vpn", { details: { ikeVersions: ["ikev2"] } }), rules).classicalStatus).toBe("ok");
+  });
+
+  test("certificates are ranked by whether they outlive 2030", () => {
+    const certificate = (notAfter: string | null, managedBy: Finding["managedBy"] = "customer") =>
+      assess(finding({ algorithm: "ECDSA", parameter: "P-384", assetType: "certificate", managedBy, details: { notAfter } }), rules);
+    expect(certificate("2030-12-31T23:59:59.000Z")).toMatchObject({ ruleId: "classical-signature", priority: 3 });
+    expect(certificate("2031-01-01T00:00:00.000Z")).toMatchObject({ ruleId: "classical-certificate-beyond-2030", priority: 2 });
+    expect(certificate("2045-06-30T00:00:00.000Z").priority).toBe(2);
+    expect(certificate(null).priority).toBe(3);
+    // A key is not a certificate: the expiry rule does not apply.
+    expect(assess(finding({ algorithm: "RSA", parameter: "4096", details: { notAfter: "2040-01-01T00:00:00.000Z" } }), rules).ruleId).toBe("classical-signature");
+  });
+
+  test("signature advice names ML-DSA-87 and 2030, and says what to do when AWS holds the certificate", () => {
+    const byId = Object.fromEntries(rules.quantum.map((r) => [r.id, r.assess]));
+    for (const id of ["classical-signature", "classical-certificate-beyond-2030", "classical-signature-aws-managed"]) {
+      expect(byId[id].recommendedAction).toMatch(/ML-DSA-87/);
+      expect(`${byId[id].rationale} ${byId[id].recommendedAction}`).toMatch(/2030/);
+    }
+    expect(byId["classical-signature-aws-managed"].recommendedAction).toMatch(/cannot move an AWS-managed certificate/);
+  });
+
+  test("symmetric and hash rationales cite the ISM's 2030 date", () => {
+    const byId = Object.fromEntries(rules.quantum.map((r) => [r.id, r.assess]));
+    for (const id of ["symmetric-aes-256", "symmetric-aes-short", "hash-long", "hash-short"]) {
+      expect(byId[id].rationale).toMatch(/2030/);
+    }
   });
 
   test("the recommended additional VPN method is 37, never 35", () => {

@@ -26,6 +26,12 @@ import { scanGaps, skippedResources, type ScanState } from "@/lib/scan/state";
 
 const KEY_EXCHANGE_CLASS = {
   post_quantum: { label: "Post-quantum or hybrid", fill: "bg-pq", glyph: "●", tone: "text-pq" },
+  pre_standard: {
+    label: "Pre-standard Kyber",
+    fill: "bg-hybrid",
+    glyph: "◆",
+    tone: "text-hybrid",
+  },
   classical: { label: "Classical", fill: "bg-vulnerable", glyph: "▲", tone: "text-vulnerable" },
   not_logged: {
     label: "Not logged by the service",
@@ -34,7 +40,7 @@ const KEY_EXCHANGE_CLASS = {
     tone: "text-neutral",
   },
 } as const;
-const CLASS_ORDER = ["classical", "not_logged", "post_quantum"] as const;
+const CLASS_ORDER = ["classical", "pre_standard", "not_logged", "post_quantum"] as const;
 
 function Section({
   title,

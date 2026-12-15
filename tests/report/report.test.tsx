@@ -120,6 +120,10 @@ describe("report from the example scan", () => {
     render(<Report scan={scan} marking="" />);
     const why = screen.getByRole("region", { name: "Why this matters" });
     expect(why.textContent).toMatch(/will not be approved\s+beyond 2030/);
+    expect(why.textContent).toMatch(/ML-KEM-768 and ML-DSA-65 are\s+approved only until 2030/);
+    expect(why.textContent).toMatch(/plan by the end\s+of 2026/);
+    expect(why.textContent).toMatch(/started the transition by the end of 2028/);
+    expect(why.textContent).toMatch(/complete it by the end\s+of 2030/);
     const link = within(why).getByRole("link", { name: ISM_SOURCE.title });
     expect(link.getAttribute("href")).toBe(ISM_SOURCE.url);
     expect(within(why).getByText(`(${ISM_SOURCE.url})`)).toBeDefined();
