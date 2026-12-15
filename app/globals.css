@@ -174,17 +174,15 @@ body {
     -webkit-print-color-adjust: exact;
   }
   /*
-   * Sections follow one another down the page. Only the cover, the executive summary,
-   * the findings and the appendix start a new page; the rest fill the space left.
+   * The cover and every top-level section start a new page. Each break rule is also
+   * given in its older page-break form, which Safari follows more reliably.
    */
   .report-section {
-    margin-top: 3rem;
-  }
-  .report-section.starts-page {
+    page-break-before: always;
     break-before: page;
-    margin-top: 0;
   }
-  .report-section:first-child {
+  .report-section:first-of-type {
+    page-break-before: auto;
     break-before: auto;
   }
   /* Tables repeat their header on each page and never split inside a row. */
@@ -195,12 +193,14 @@ body {
   .report li,
   .report figure,
   .report .keep-together {
+    page-break-inside: avoid;
     break-inside: avoid;
   }
   /* A heading or lead-in never sits alone at the foot of a page. */
   .report h2,
   .report h3,
   .report .keep-with-next {
+    page-break-after: avoid;
     break-after: avoid;
   }
   .report p {

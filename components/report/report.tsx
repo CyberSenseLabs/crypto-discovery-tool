@@ -48,34 +48,10 @@ const TH = "border-b border-foreground py-1.5 pr-3 text-left align-bottom text-x
 const TD = "border-b border-line py-1.5 pr-3 align-top";
 const regionName = (region: string) => (region === GLOBAL_REGION ? "All regions" : region);
 
-/**
- * How a section meets the printed page. "page" starts a new page. "together" follows
- * the section before it and moves to the next page whole if it does not fit. "flow"
- * follows on and may break between its blocks.
- */
-type SectionFlow = "page" | "together" | "flow";
-const SECTION_FLOW: Record<SectionFlow, string> = {
-  page: "starts-page",
-  together: "keep-together",
-  flow: "",
-};
-
-function Section({
-  id,
-  title,
-  flow = "flow",
-  children,
-}: {
-  id: string;
-  title: string;
-  flow?: SectionFlow;
-  children: React.ReactNode;
-}) {
+/** A top-level section. Each one starts a new printed page. */
+function Section({ id, title, children }: { id: string; title: string; children: React.ReactNode }) {
   return (
-    <section
-      aria-labelledby={id}
-      className={`report-section flex flex-col gap-4 ${SECTION_FLOW[flow]}`}
-    >
+    <section aria-labelledby={id} className="report-section flex flex-col gap-4">
       <h2 id={id} className="display border-b-2 border-foreground pb-2 text-xl">
         {title}
       </h2>
@@ -138,13 +114,13 @@ export function Report({ scan, marking }: { scan: ScanState; marking: string }) 
     : `Rules version ${scan.rules?.version ?? "unknown"}. These rules have not yet been checked against the ASD Information Security Manual, so every status in this report is provisional.`;
 
   return (
-    <article className="report flex flex-col">
+    <article className="report">
       {/* Repeats the marking at the top and bottom of every printed page. */}
       {marking && (
         <style>{`@page { @top-center { content: "${marking}"; font: 700 9pt system-ui, sans-serif; color: #111a28; } @bottom-center { content: "${marking}"; font: 700 9pt system-ui, sans-serif; color: #111a28; } }`}</style>
       )}
 
-      <section aria-labelledby="report-title" className="report-section starts-page flex min-h-[220mm] flex-col gap-10">
+      <section aria-labelledby="report-title" className="report-section flex min-h-[220mm] flex-col gap-10">
         {marking && <p className="text-center text-sm font-bold print:hidden">{marking}</p>}
         <p className="display flex items-center gap-3 text-2xl">
           <LatticeMark size={34} />
@@ -185,7 +161,7 @@ export function Report({ scan, marking }: { scan: ScanState; marking: string }) 
         </dl>
       </section>
 
-      <Section id="summary" title="Executive summary" flow="page">
+      <Section id="summary" title="Executive summary">
         <SummaryOverview summary={summary} counts={counts} />
         <ul className="flex max-w-2xl list-disc flex-col gap-2 pl-5">
           {summarySentences(summary).map((sentence) => (
@@ -211,7 +187,7 @@ export function Report({ scan, marking }: { scan: ScanState; marking: string }) 
         <p className="max-w-2xl text-sm text-muted">{ism}</p>
       </Section>
 
-      <Section id="why" title="Why this matters" flow="together">
+      <Section id="why" title="Why this matters">
         <div className="flex max-w-2xl flex-col gap-3">
           <p>
             A large enough quantum computer would break the public-key algorithms that protect
@@ -370,7 +346,7 @@ export function Report({ scan, marking }: { scan: ScanState; marking: string }) 
         )}
       </Section>
 
-      <Section id="findings" title="Findings by service" flow="page">
+      <Section id="findings" title="Findings by service">
         <p className="keep-with-next max-w-2xl text-sm">
           Every asset that needs work, at priority 1 to 3. Assets at priority 4 are in the
           appendix.
@@ -443,7 +419,7 @@ export function Report({ scan, marking }: { scan: ScanState; marking: string }) 
         ))}
       </Section>
 
-      <Section id="coverage" title="Coverage and limits" flow="together">
+      <Section id="coverage" title="Coverage and limits">
         <div className="flex max-w-2xl flex-col gap-3">
           <p>
             Anything listed here was not read, so it is missing from the figures in this report.
@@ -490,7 +466,7 @@ export function Report({ scan, marking }: { scan: ScanState; marking: string }) 
         </div>
       </Section>
 
-      <Section id="method" title="Method" flow="together">
+      <Section id="method" title="Method">
         <div className="flex max-w-2xl flex-col gap-3">
           <p>
             The scan used a read-only role in the account, limited to list, describe, get and
@@ -527,7 +503,7 @@ export function Report({ scan, marking }: { scan: ScanState; marking: string }) 
         </table>
       </Section>
 
-      <Section id="appendix" title="Appendix: inventory" flow="page">
+      <Section id="appendix" title="Appendix: inventory">
         <p className="text-sm">
           Every asset the scan recorded ({inventory.length}), most urgent first. The same
           inventory is available as a CycloneDX CBOM and an Excel workbook.

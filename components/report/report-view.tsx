@@ -39,7 +39,8 @@ export function ReportView() {
   }
 
   return (
-    <div className="flex flex-col gap-6">
+    // Plain blocks in print: not every browser honours a forced page break inside a flex container.
+    <div className="flex flex-col gap-6 print:block">
       <div className="flex max-w-[210mm] flex-wrap items-end gap-4 print:hidden">
         <div className="flex min-w-64 flex-1 flex-col gap-1.5">
           <label htmlFor="marking" className="text-sm">
